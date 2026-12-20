@@ -15,7 +15,8 @@ import aiolus_server as srv
 import collector
 
 ROOT = Path(__file__).resolve().parent
-HTML = (ROOT / "Aiolus.html").read_text(encoding="utf-8")
+SITE = ROOT / "react" / "dist"
+SRC = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "react" / "src").rglob("*")) if p.suffix in (".js", ".jsx", ".css"))
 
 
 def load(name):
@@ -38,7 +39,7 @@ class Nufus(unittest.TestCase):
 
     def test_mahalle_dosyalari(self):
         files = list((ROOT / "data" / "mahalle").glob("*.json"))
-        self.assertEqual(len(files), 80)  # İzmir sayfanın içinde gömülü
+        self.assertEqual(len(files), 80)  # İzmir: react/public/harita/izmir_mahalle.json
         for f in files:
             data = json.loads(f.read_text(encoding="utf-8"))
             for dist, recs in data["d"].items():
@@ -66,13 +67,15 @@ class Olaylar(unittest.TestCase):
         basin = load("havza.json")["d"]
         for e in load("olaylar.json"):
             self.assertTrue(e["kaynak"] and all(u.startswith("https://") for u in e["kaynak"]), e["id"])
+            if e.get("sinav") and not (ROOT / f"data/olay/{e['id']}.json").exists():
+                continue  # arşivi henüz indirilmemiş sınav olayı
             f = load(f"olay/{e['id']}.json")
             day = (f["now"] + 3 * 3600) // 86400
             want = (date.fromisoformat(e["gun"]) - date(1970, 1, 1)).days
             self.assertEqual(day, want - 1, e["id"])  # ekran olaydan önceki günü gösterir
             for k in e["ilce"]:
                 self.assertIn(k, basin)
-                self.assertIn(f["ids"]["dist:" + k.replace("|", ":")], f["cells"], k)
+                self.assertTrue(f["ids"]["dist:" + k.replace("|", ":")] in f["cells"], (e["id"], k))
 
     def test_havza_ve_normaller(self):
         basin, nrm = load("havza.json")["d"], load("iklim_normal.json")["il"]
@@ -92,13 +95,19 @@ class Sayfa(unittest.TestCase):
     def test_eski_kalintilar_yok(self):
         for bad in (r"AIza[\w-]{20}", r"google\.maps", r"accuweather", r"openweathermap", r"aiolus_risk\.json",
                     r"kumi\.systems", r"\bkm/s\b"):
-            self.assertIsNone(re.search(bad, HTML, re.I), bad)
+            self.assertIsNone(re.search(bad, SRC, re.I), bad)
         code = "".join((ROOT / n).read_text(encoding="utf-8") for n in ("aiolus_server.py", "collector.py"))
         self.assertNotIn("C:\\Users", code)
         self.assertNotIn("MGM_EVENT_RAIN_MM", code)
 
-    def test_yerel_kutuphane(self):
-        self.assertTrue((ROOT / "vendor/leaflet/leaflet.js").is_file())
+    def test_derlenmis_arayuz_tam(self):
+        html = (SITE / "index.html").read_text(encoding="utf-8")
+        files = re.findall(r'(?:src|href)="/(assets/[^"]+|simge\.svg)"', html)
+        self.assertGreaterEqual(len(files), 3)
+        for f in files:
+            self.assertTrue((SITE / f).is_file(), f)
+        for f in (ROOT / "react/public/harita").glob("*.json"):
+            self.assertEqual(f.read_bytes(), (SITE / "harita" / f.name).read_bytes(), f.name)
 
 
 class Sunucu(unittest.TestCase):
@@ -122,11 +131,12 @@ class Sunucu(unittest.TestCase):
             return e.code, b""
 
     def test_yalniz_izinli_dosyalar(self):
-        for p in ("/Aiolus.html", "/data/forecast_tr.json", "/data/mahalle/van.json", "/data/olaylar.json",
-                  "/data/olay/2021-08-karadeniz.json", "/data/havza.json", "/data/iklim_normal.json", "/vendor/leaflet/leaflet.css"):
+        js = next((SITE / "assets").glob("*.js")).name
+        for p in ("/", "/?mode=uzman", "/assets/" + js, "/harita/tr_il.json", "/simge.svg", "/data/forecast_tr.json", "/data/mahalle/van.json", "/data/olaylar.json",
+                  "/data/olay/2021-08-karadeniz.json", "/data/havza.json", "/data/iklim_normal.json"):
             self.assertEqual(self.get(p)[0], 200, p)
         for p in ("/aiolus_server.py", "/collector.py", "/data/aiolus.log", "/data/quota.json", "/data/%2e%2e/collector.py",
-                  "/data/points.json", "/data/olay/../quota.json", "/vendor/../aiolus_server.py", "/yedek-2026-12-20/Aiolus.html"):
+                  "/data/points.json", "/data/olay/../quota.json", "/assets/../../../aiolus_server.py", "/react/package.json", "/yedek-2026-12-20/Aiolus.html"):
             self.assertEqual(self.get(p)[0], 404, p)
 
     def test_mgm_dogru_istasyon(self):

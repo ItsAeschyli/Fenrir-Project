@@ -92,14 +92,14 @@ def encode(geom):
 
 
 def main():
-    html = (ROOT / "Aiolus.html").read_text(encoding="utf-8")
+    regions = (ROOT / "react/src/data/regions.js").read_text(encoding="utf-8")
 
-    def emb(i):
-        return json.loads(re.search(rf'id="{i}">(.*?)</script>', html, re.S).group(1))
+    def emb(n):
+        return json.loads((ROOT / f"react/public/harita/{n}.json").read_text(encoding="utf-8"))
 
-    dists = [dict(g["properties"]) for o in emb("trDistTopo")["objects"].values() for g in o["geometries"]]
+    dists = [dict(g["properties"]) for o in emb("tr_ilce")["objects"].values() for g in o["geometries"]]
     dists = [d for d in dists if d["provKey"] != "izmir"]
-    seed = re.findall(r'^\s*\["([^"]+)",\s*([\d.]+),\s*([\d.]+),\s*\d+,\s*\d+,\s*\d+,\s*"[a-z]+"', html, re.M)
+    seed = re.findall(r'^\s*\["([^"]+)",\s*([\d.]+),\s*([\d.]+),\s*\d+,\s*\d+,\s*\d+,\s*"[a-z]+"', regions, re.M)
     assert len(seed) == 30, len(seed)
     for n, la, lo in seed:
         dists.append({"id": "dist:izmir:" + norm(n), "name": n, "key": norm(n), "provKey": "izmir",
@@ -181,10 +181,10 @@ def main():
     print(f"Mahalle: {n} yazıldı, {hit} tanesinin nüfusu TÜİK'ten, {skip} atlandı, {len(files)} il")
 
     pts = [[d["id"], round(d["repLat"], 3), round(d["repLon"], 3)] for d in dists]
-    for m in re.finditer(r'^\s*\[(\d+),\s*"[^"]+",\s*([\d.]+),\s*([\d.]+),', html, re.M):
+    for m in re.finditer(r'^\s*\[(\d+),\s*"[^"]+",\s*([\d.]+),\s*([\d.]+),', regions, re.M):
         pts.append([f"prov:{m[1]}", float(m[2]), float(m[3])])
     world = []
-    for o in emb("neAdmin1Topo")["objects"].values():
+    for o in emb("dunya")["objects"].values():
         for g in o["geometries"]:
             p = g["properties"]
             if p.get("adm0_a3") == "TUR" or p.get("iso_a2") == "TR":

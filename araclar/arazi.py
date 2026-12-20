@@ -52,9 +52,8 @@ def to_px(lo, la):
 
 
 def polygons():
-    h = (ROOT / "Aiolus.html").read_text(encoding="utf-8")
-    emb = lambda i: json.loads(re.search(rf'id="{i}">(.*?)</script>', h, re.S).group(1))
-    t = emb("trDistTopo")
+    emb = lambda n: json.loads((ROOT / f"react/public/harita/{n}.json").read_text(encoding="utf-8"))
+    t = emb("tr_ilce")
     (sx, sy), (tx, ty) = t["transform"]["scale"], t["transform"]["translate"]
     arcs = []
     for arc in t["arcs"]:
@@ -80,7 +79,7 @@ def polygons():
                 continue
             polys = [g["arcs"]] if g["type"] == "Polygon" else g["arcs"]
             yield f"{p['provKey']}|{p['key']}", [[ring(r) for r in poly] for poly in polys]
-    for f in emb("osmIlce")["features"]:
+    for f in emb("izmir_ilce")["features"]:
         c = f["geometry"]["coordinates"]
         yield "izmir|" + norm(f["properties"]["ilce"]), [c] if f["geometry"]["type"] == "Polygon" else c
 

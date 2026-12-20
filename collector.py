@@ -96,7 +96,7 @@ def note_quota(url: str, headers) -> None:
 
 def http_json(url: str, params: dict, timeout: float = 60):
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params, safe=","),
-                                 headers={"User-Agent": "Aiolus/3.0", "Accept": "application/json"})
+                                 headers={"User-Agent": "Aiolus/2.1", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         note_quota(url, r.headers)
         return json.loads(r.read().decode("utf-8"))

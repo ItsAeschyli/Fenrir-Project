@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Aiolus yerel sunucusu. Anahtar gerektirmez, yalnızca bu bilgisayardan erişilir.
 
-  GET  /Aiolus.html, /data/*, /vendor/*     izin verilen durağan dosyalar
+  GET  /, /assets/*, /harita/*, /data/*    arayüz (react/dist) ve izin verilen veri dosyaları
   GET  /api/detail?lat=&lon=&iso=&prov=&dist=&fx=0|1
          MGM istasyon ölçümü (Türkiye) + fx=1 ise Open-Meteo nokta tahmini
   GET  /api/status                          tahmin güncellemesinin durumu
@@ -35,12 +35,13 @@ PORT = int(os.environ.get("AIOLUS_PORT") or 8777)
 DETAIL_TTL = 20 * 60
 FX_TTL = 3600
 STATIC_OK = re.compile(
-    r"^/(Aiolus\.html|data/(tr_population|forecast_tr|forecast_world|iklim_normal|havza|olaylar|yil_ornek)\.json|data/olay/[0-9a-z-]+\.json|data/mahalle/[a-z]+\.json"
-    r"|vendor/[A-Za-z0-9_\-/]+\.(js|css|png))$")
+    r"^/(|index\.html|simge\.svg|assets/[\w-]+\.(js|css|png)|harita/[a-z_]+\.json"
+    r"|data/(tr_population|forecast_tr|forecast_world|iklim_normal|havza|olaylar|yil_ornek)\.json|data/olay/[0-9a-z-]+\.json|data/mahalle/[a-z]+\.json)$")
+SITE = ROOT_DIR / "react" / "dist"  # derlenmiş arayüz
 
 MGM = "https://servis.mgm.gov.tr/web/"
 MGM_HEADERS = {"Origin": "https://www.mgm.gov.tr", "Referer": "https://www.mgm.gov.tr/",
-               "User-Agent": "Aiolus/3.0", "Accept": "application/json"}
+               "User-Agent": "Aiolus/2.1", "Accept": "application/json"}
 MGM_EVENT_TR = {
     "A": "Açık", "AB": "Az Bulutlu", "PB": "Parçalı Bulutlu", "CB": "Çok Bulutlu",
     "HY": "Hafif Yağmurlu", "Y": "Yağmurlu", "KY": "Kuvvetli Yağmurlu", "KKY": "Karla Karışık Yağmurlu",
@@ -174,8 +175,16 @@ def scheduler() -> None:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # Windows kayıt defterindeki türlere güvenilmez; modül betikleri doğru türle gelmezse çalışmaz
+    extensions_map = {"": "application/octet-stream", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                      ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+
     def __init__(self, *a, **k):
-        super().__init__(*a, directory=str(ROOT_DIR), **k)
+        super().__init__(*a, directory=str(SITE), **k)
+
+    def translate_path(self, path):
+        self.directory = str(ROOT_DIR if path.startswith("/data/") else SITE)
+        return super().translate_path(path)
 
     def _host_ok(self) -> bool:
         return (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
@@ -197,9 +206,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         if not self._host_ok():
             return self._json(403, {"ok": False})
-        if u.path in ("", "/"):
+        if u.path == "/Aiolus.html":  # eski bağlantılar
             self.send_response(302)
-            self.send_header("Location", "/Aiolus.html" + ("?" + u.query if u.query else ""))
+            self.send_header("Location", "/" + ("?" + u.query if u.query else ""))
             self.end_headers()
             return None
         if u.path == "/api/status":

@@ -21,6 +21,17 @@ Hava durumu uygulamaları "40 mm yağacak" der. Aiolus o yağışın *bu ilçede
 
 Testler: `python test_aiolus.py`
 
+### Arayüzü geliştirmek
+
+Arayüz React ile yazıldı ve derlenmiş hâli `react/dist` içinde hazır gelir. Yalnızca kodu değiştirecekseniz Node.js 22 veya üstü gerekir:
+
+```
+cd react
+npm install
+npm run dev      # http://localhost:5173, veriler çalışan aiolus_server.py'den gelir
+npm run build    # react/dist klasörünü yeniler
+```
+
 ## Puan nasıl hesaplanıyor?
 
 ```
@@ -48,9 +59,16 @@ Nüfus ve kırılganlık puanı en çok %30 oynatır. İlk sürümde küçük n�
 
 ## Doğrulama
 
-Uygulamadaki **Doğrulama** sekmesi, kaynağı belli 12 olayı ve rastgele 16 bölgenin bir yılını haritadaki modelin aynısından geçirir. Hesap sizin bilgisayarınızda, birkaç saniyede yapılır.
+Uygulamadaki **Doğrulama** sekmesi, kaynağı belli 12 olayı haritadaki modelin aynısından geçirir. Hesap sizin bilgisayarınızda, birkaç saniyede yapılır.
 
-<!-- SONUC -->
+Uyarı sayılan puan 40'tır. 20 Aralık 2026'daki sonuç:
+
+- 12 olayın 8'inde etkilenen en az bir ilçeye uyarı çıkıyor. İlçe olarak 37 ilçenin 24'ü.
+- Yalnız sellere bakılırsa 10 selin 6'sı. Kaçanlar: İğneada ve İstanbul 2023, Sürmene 2024, Fırtına Vadisi 2025, Foça 2025.
+- Türkiye geneliyle karşılaştırılan beş olayda, etkilenen ilçe rastgele bir ilçeden %96,5 olasılıkla daha yüksek puan alıyor (yazı tura %50).
+- Aynı gün etkilenenler listesinde olmayan ilçelere de uyarı çıkıyor: Bozkurt 2021'de ilçelerin %3,6'sı, Şanlıurfa 2023'te %3,9'u, İstanbul 2026'da %13,5'i. Geniş alanlı lodosta bu oran %52, sıcak dalgasında %39.
+
+Bu sonuç iyimser olabilir: modelin 25 km'lik yakın çevre payı aynı 12 olaya bakılarak seçildi. Modelin hiç görmediği beş selle sınama ve sıradan bir yılda kaç kez boşuna alarm verdiği **henüz ölçülmedi**.
 
 ### Bilinen sınırlar
 
@@ -80,7 +98,12 @@ Uygulamadaki **Doğrulama** sekmesi, kaynağı belli 12 olayı ve rastgele 16 b�
 
 | Dosya | İş |
 |---|---|
-| `Aiolus.html` | Arayüz ve risk motoru |
+| `react/src/engine/` | Risk motoru. Yalnız hesap yapar, ekranla bağı yoktur |
+| `react/src/core/` | Yer kayıtları, puanlama, doğrulama, mesajlar, kullanıcı eylemleri |
+| `react/src/state/` | Tek durum deposu |
+| `react/src/map/`, `react/src/components/` | Harita (Leaflet) ve ekran bileşenleri |
+| `react/public/harita/` | Ülke, il, ilçe ve İzmir mahalle sınırları |
+| `react/dist/` | Derlenmiş arayüz; sunucu bunu yayımlar |
 | `aiolus_server.py` | Yerel sunucu, istasyon sorgusu, 15 dakikada bir güncelleme denetimi |
 | `collector.py` | Tahmin toplayıcı |
 | `araclar/` | Veri hazırlama: nüfus ve sınırlar, havza, iklim, ilçe merkezleri, olay arşivi |

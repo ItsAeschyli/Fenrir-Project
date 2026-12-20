@@ -26,7 +26,7 @@ def norm(s):
 
 
 def main():
-    src = json.loads((ROOT / "Aiolus.html").read_text(encoding="utf-8").split('id="trProvGeo">', 1)[1].split("</script>", 1)[0])
+    src = json.loads((ROOT / "react/public/harita/tr_il.json").read_text(encoding="utf-8"))
     names = sorted({f["properties"].get("name") or f["properties"].get("il") for f in src["features"]})
     pts = json.loads((c.DATA / "points.json").read_text(encoding="utf-8"))
     rows = {}
