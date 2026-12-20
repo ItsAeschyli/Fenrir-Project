@@ -1,0 +1,271 @@
+[
+ {
+  "id": "2021-07-rize",
+  "tur": "flood",
+  "ad": "Rize Güneysu seli",
+  "gun": "2021-07-14",
+  "ilce": [
+   "rize|guneysu",
+   "rize|cayeli"
+  ],
+  "not": "Güneysu'da 24 saatte 219 kg/m² (Rize Valiliği).",
+  "kaynak": [
+   "https://www.ntv.com.tr/turkiye/rizede-sel-ve-heyelan-1-kisi-hayatini-kaybetti-3-kisiden-haber-alinamiyor,V3VkwfeHKkSPN7HRKCtsHg"
+  ]
+ },
+ {
+  "id": "2021-08-karadeniz",
+  "tur": "flood",
+  "ad": "Batı Karadeniz seli (Bozkurt)",
+  "gun": "2021-08-11",
+  "tekrar": true,
+  "ilce": [
+   "kastamonu|bozkurt",
+   "sinop|ayancik",
+   "kastamonu|kure",
+   "kastamonu|pinarbasi",
+   "kastamonu|azdavay",
+   "kastamonu|inebolu"
+  ],
+  "not": "Onlarca can kaybı. Ayancık 240 mm, Küre 198 mm.",
+  "kaynak": [
+   "https://en.wikipedia.org/wiki/2021_Turkish_floods",
+   "https://www.evrensel.net/haber/5978099/son-10-yilin-olumcul-sel-felaketleri-turkiyede-seller-dogal-afet-degil"
+  ]
+ },
+ {
+  "id": "2022-12-kumluca",
+  "tur": "flood",
+  "ad": "Kumluca ve Finike seli",
+  "gun": "2022-12-12",
+  "ilce": [
+   "antalya|kumluca",
+   "antalya|finike"
+  ],
+  "not": "İlçe merkezinde 107,8 kg/m², yükseklerde 253 kg/m².",
+  "kaynak": [
+   "https://www.cnnturk.com/turkiye/bakan-kirisci-acikladi-iste-antalyadaki-sel-felaketinin-bilancosu-1869232"
+  ]
+ },
+ {
+  "id": "2023-03-urfa",
+  "tur": "flood",
+  "ad": "Şanlıurfa ve Adıyaman seli",
+  "gun": "2023-03-15",
+  "tekrar": true,
+  "ilce": [
+   "sanliurfa|haliliye",
+   "adiyaman|tut"
+  ],
+  "not": "24 saatte Şanlıurfa 111 mm, Adıyaman 136 mm.",
+  "kaynak": [
+   "https://en.wikipedia.org/wiki/2023_Turkey_floods",
+   "https://www.evrensel.net/haber/5978099/son-10-yilin-olumcul-sel-felaketleri-turkiyede-seller-dogal-afet-degil"
+  ]
+ },
+ {
+  "id": "2023-09-marmara",
+  "tur": "flood",
+  "ad": "İstanbul ve İğneada seli",
+  "gun": "2023-09-05",
+  "ilce": [
+   "istanbul|arnavutkoy",
+   "istanbul|basaksehir",
+   "istanbul|kucukcekmece",
+   "kirklareli|demirkoy"
+  ],
+  "not": "İstanbul'da 2, İğneada'da 5 can kaybı.",
+  "kaynak": [
+   "https://www.evrensel.net/haber/5978099/son-10-yilin-olumcul-sel-felaketleri-turkiyede-seller-dogal-afet-degil"
+  ]
+ },
+ {
+  "id": "2024-09-trabzon",
+  "tur": "flood",
+  "ad": "Trabzon Sürmene ve Araklı seli",
+  "gun": "2024-09-20",
+  "ilce": [
+   "trabzon|surmene",
+   "trabzon|arakli",
+   "trabzon|arsin"
+  ],
+  "not": "165 kg/m² (Trabzon Valiliği).",
+  "kaynak": [
+   "https://www.ntv.com.tr/galeri/turkiye/bircok-ilde-saganak-ve-sel-hayati-felc-etti-2-kisi-oldu-afaddan-7-il-icin-uyari,frIahTa06UyjF4PTXTZ62g"
+  ]
+ },
+ {
+  "id": "2025-09-rize",
+  "tur": "flood",
+  "ad": "Rize Fırtına Vadisi seli",
+  "gun": "2025-09-20",
+  "ilce": [
+   "rize|ardesen",
+   "rize|findikli"
+  ],
+  "not": "36 saatte 355 kg/m², 1977'den beri en yüksek.",
+  "kaynak": [
+   "https://www.dailysabah.com/turkiye/rize-in-northeastern-turkiye-faces-heaviest-rainfall-since-1977/news/amp"
+  ]
+ },
+ {
+  "id": "2025-10-foca",
+  "tur": "flood",
+  "ad": "Foça seli",
+  "gun": "2025-10-23",
+  "ilce": [
+   "izmir|foca"
+  ],
+  "not": "1 can kaybı.",
+  "kaynak": [
+   "https://www.evrensel.net/haber/5978099/son-10-yilin-olumcul-sel-felaketleri-turkiyede-seller-dogal-afet-degil"
+  ]
+ },
+ {
+  "id": "2026-02-ege",
+  "tur": "flood",
+  "ad": "Marmaris, Torbalı ve Menderes seli",
+  "gun": "2026-02-06",
+  "ilce": [
+   "mugla|marmaris",
+   "izmir|torbali",
+   "izmir|menderes"
+  ],
+  "not": "4 can kaybı.",
+  "kaynak": [
+   "https://www.evrensel.net/haber/5978099/son-10-yilin-olumcul-sel-felaketleri-turkiyede-seller-dogal-afet-degil"
+  ]
+ },
+ {
+  "id": "2026-10-istanbul",
+  "tur": "flood",
+  "ad": "İstanbul ve Kocaeli seli",
+  "gun": "2026-10-15",
+  "tekrar": true,
+  "ilce": [
+   "istanbul|sariyer",
+   "istanbul|kagithane",
+   "istanbul|sile",
+   "istanbul|basaksehir",
+   "istanbul|gungoren",
+   "kocaeli|basiskele"
+  ],
+  "not": "İstanbul'da 24 saatte 186 kg/m²; can kayıpları var.",
+  "kaynak": [
+   "https://www.ntv.com.tr/turkiye/istanbuldaki-sel-faciasinda-can-kaybi-3e-yukseldi-4-kisi-araniyor-1746453"
+  ]
+ },
+ {
+  "id": "2021-11-lodos",
+  "tur": "wind",
+  "ad": "Marmara lodos fırtınası",
+  "gun": "2021-11-29",
+  "tekrar": true,
+  "ilce": [
+   "istanbul|beylikduzu",
+   "istanbul|esenyurt",
+   "istanbul|avcilar"
+  ],
+  "not": "Beylikdüzü'nde 129 km/sa; İstanbul'da can kayıpları var.",
+  "kaynak": [
+   "https://bianet.org/haber/turkiye-de-lodos-istanbul-da-4-olu-254051",
+   "https://www.evrensel.net/haber/448991/istanbulda-firtina-nedeniyle-5-kisi-yasamini-yitirdi-46-kisi-yaralandi"
+  ]
+ },
+ {
+  "id": "2025-07-sicak",
+  "tur": "heat",
+  "ad": "Güneydoğu sıcak dalgası (Silopi rekoru)",
+  "gun": "2025-07-25",
+  "tekrar": true,
+  "ilce": [
+   "sirnak|silopi",
+   "mardin|nusaybin",
+   "mardin|kiziltepe"
+  ],
+  "not": "Silopi'de 50,5°C ile Türkiye rekoru.",
+  "kaynak": [
+   "https://www.ntv.com.tr/turkiye/silopide-tum-zamanlarin-sicaklik-rekoru-kirildi,bM9-bBtKYke_IQb4LjBBbA"
+  ]
+ },
+ {
+  "id": "2021-07-artvin",
+  "tur": "flood",
+  "ad": "Artvin seli (Arhavi, Hopa)",
+  "gun": "2021-07-22",
+  "sinav": true,
+  "ilce": [
+   "artvin|arhavi",
+   "artvin|hopa",
+   "artvin|murgul"
+  ],
+  "not": "Hopa 183, Arhavi 173, Murgul 116 kg/m² (AFAD).",
+  "kaynak": [
+   "https://www.sozcu.com.tr/afaddan-artvin-ve-rizedeki-sel-felaketiyle-ilgili-aciklama-wp6551573"
+  ]
+ },
+ {
+  "id": "2022-06-kastamonu",
+  "tur": "flood",
+  "ad": "Kastamonu seli (İnebolu, Bozkurt)",
+  "gun": "2022-06-27",
+  "sinav": true,
+  "ilce": [
+   "kastamonu|inebolu",
+   "kastamonu|bozkurt"
+  ],
+  "not": "Bozkurt'ta 8 saatte 240, İnebolu'da 24 saatte 159,5 kg/m²; can kaybı yok.",
+  "kaynak": [
+   "https://www.trthaber.com/haber/turkiye/alinan-onlemler-bozkurtu-felaketten-korudu-696717.html",
+   "https://www.cnnturk.com/turkiye/afad-aciklama-yapti-bati-karadenizde-son-durum-ne-1810005"
+  ]
+ },
+ {
+  "id": "2023-07-bartin",
+  "tur": "flood",
+  "ad": "Bartın ve Amasra seli",
+  "gun": "2023-07-09",
+  "sinav": true,
+  "ilce": [
+   "bartin|amasra",
+   "bartin|bartinmerkez"
+  ],
+  "not": "Amasra 183, Bartın merkez 135 kg/m².",
+  "kaynak": [
+   "https://watchers.news/2023/07/12/turkeys-black-sea-region-hit-by-deadly-flash-floods-and-over-1-000-landslides/",
+   "https://www.trthaber.com/haber/gundem/afad-baskani-sezer-bine-yakin-heyelan-ve-toprak-kaymasi-var-780427.html"
+  ]
+ },
+ {
+  "id": "2023-11-eregli",
+  "tur": "flood",
+  "ad": "Karadeniz Ereğli, Batman ve Hani seli",
+  "gun": "2023-11-19",
+  "sinav": true,
+  "ilce": [
+   "zonguldak|eregli",
+   "batman|batmanmerkez",
+   "diyarbakir|hani"
+  ],
+  "not": "Üç ilde 9 can kaybı (fırtına dahil); Ereğli 125 kg/m².",
+  "kaynak": [
+   "https://dailysabah.com/turkiye/floods-sweep-through-turkiye-leave-9-dead-across-3-provinces/news"
+  ]
+ },
+ {
+  "id": "2024-02-antalya",
+  "tur": "flood",
+  "ad": "Antalya şehir seli",
+  "gun": "2024-02-13",
+  "sinav": true,
+  "ilce": [
+   "antalya|kepez",
+   "antalya|muratpasa",
+   "antalya|konyaalti"
+  ],
+  "not": "24 saatte Kepez 305, Muratpaşa 234, Konyaaltı 129 kg/m²; 1 can kaybı.",
+  "kaynak": [
+   "https://www.cnnturk.com/turkiye/antalyada-siddetli-yagmur-bir-kisinin-cansiz-bedenine-ulasildi-2086113"
+  ]
+ }
+]
