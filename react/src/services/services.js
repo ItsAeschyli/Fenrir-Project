@@ -1,6 +1,5 @@
 // Veri servisleri: tahmin dosyaları, yerel sunucu, sınırlar, rakım, arama ve tarayıcı önbelleği.
 import { L, LANG } from "../core/i18n.js";
-import * as E from "../engine/engine.js";
 const DB_NAME = "aiolus_geo_v3";
 const DB_VER = 1;
 let dbPromise = null;
@@ -302,87 +301,6 @@ out geom;`;
   throw new Error(L(`${region.name} için ilçe sınırı bulunamadı`, `no district boundaries found for ${region.name}`));
 }
 
-// Yerel mahalle dosyası (data/mahalle/<il>.json): OSM sınırı + TÜİK nüfusu, mahData ile aynı delta kodlaması
-const LOCAL_MAH = new Map();
-async function localMahalle(provKey, distKey) {
-  if (!LOCAL_MAH.has(provKey)) {
-    LOCAL_MAH.set(provKey, fetch(`/data/mahalle/${provKey}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
-  }
-  const data = await LOCAL_MAH.get(provKey);
-  const recs = data && data.d[distKey];
-  if (!recs || !recs.length) return null;
-  const q = data.q;
-  return { type: "FeatureCollection", features: recs.map(rec => {
-    const coordinates = rec.g.map(poly => poly.map(fl => {
-      let x = fl[0], y = fl[1];
-      const ring = [[x / q, y / q]];
-      for (let i = 2; i < fl.length; i += 2) { x += fl[i]; y += fl[i + 1]; ring.push([x / q, y / q]); }
-      ring.push(ring[0]);
-      return ring;
-    }));
-    const geometry = { type: "MultiPolygon", coordinates };
-    const gm = geomMetrics(geometry);
-    return { type: "Feature", geometry, properties: { name: rec.n, pop: rec.p || null, lat: rec.c[0], lon: rec.c[1], area: gm.area, bbox: gm.bbox } };
-  }) };
-}
-
-// Seçili ilçenin mahalleleri: önce yerel dosya, yoksa Overpass (admin_level=8, yedek 8|9|10)
-async function fetchMahalleForDistrict(prov, dist) {
-  if (dist.isTurkey) {
-    const local = await localMahalle(prov.key, dist.key);
-    if (local) return { fc: local, fromCache: true };
-  }
-  const cacheKey = `mah:${prov.key}:${dist.key}`;
-  const cached = await cacheGet(cacheKey);
-  if (cached && cached.features && cached.features.length) return { fc: cached, fromCache: true };
-
-  const [minX, minY, maxX, maxY] = dist.bbox || [dist.lon - 0.25, dist.lat - 0.2, dist.lon + 0.25, dist.lat + 0.2];
-  const ql = `[out:json][timeout:25];
-(relation["boundary"="administrative"]["admin_level"="8"](${minY},${minX},${maxY},${maxX}););
-out geom;`;
-  const raw = await queryOverpass(ql);
-  let fc = overpassToGeoJSON(raw, 8);
-  // Sadece merkez noktası ilçe bbox içinde kalanları filtrele
-  fc.features = fc.features.filter(f => {
-    const p = f.properties;
-    return p.lon >= minX - 0.05 && p.lon <= maxX + 0.05 && p.lat >= minY - 0.05 && p.lat <= maxY + 0.05;
-  });
-  if (fc.features.length) {
-    await cacheSet(cacheKey, fc);
-    return { fc, fromCache: false };
-  }
-  // osm_id varsa area bazlı ikinci deneme (8, ardından 8|9|10)
-  if (dist.osmId) {
-    const areaId = 3600000000 + Number(dist.osmId);
-    for (const lvlExpr of ['["admin_level"="8"]', '["admin_level"~"^(8|9|10)$"]']) {
-      try {
-        const ql2 = `[out:json][timeout:25];area(${areaId})->.d;relation(area.d)["boundary"="administrative"]${lvlExpr};out geom;`;
-        const raw2 = await queryOverpass(ql2);
-        fc = overpassToGeoJSON(raw2, 8);
-        if (fc.features.length) {
-          await cacheSet(cacheKey, fc);
-          return { fc, fromCache: false };
-        }
-      } catch { /* devam */ }
-    }
-  }
-  // Son yedek: bbox içinde 8|9|10
-  try {
-    const ql3 = `[out:json][timeout:25];(relation["boundary"="administrative"]["admin_level"~"^(8|9|10)$"](${minY},${minX},${maxY},${maxX}););out geom;`;
-    const raw3 = await queryOverpass(ql3);
-    fc = overpassToGeoJSON(raw3, 8);
-    fc.features = fc.features.filter(f => {
-      const p = f.properties;
-      return p.lon >= minX - 0.05 && p.lon <= maxX + 0.05 && p.lat >= minY - 0.05 && p.lat <= maxY + 0.05;
-    });
-    if (fc.features.length) {
-      await cacheSet(cacheKey, fc);
-      return { fc, fromCache: false };
-    }
-  } catch { /* hata aşağıda fırlatılır */ }
-  throw new Error(L(`${dist.name} için OSM mahalle sınırı bulunamadı`, `no OSM neighbourhood boundaries found for ${dist.name}`));
-}
-
 // --- Genel HTTP JSON Yardımcıları ---
 
 // --- AWS Mapzen Terrarium DEM PNG Tile Çözücü (Ücretsiz, Anahtarsız, Küresel 30m, CORS *) ---
@@ -472,56 +390,6 @@ async function fetchLocalTopology(lat, lon) {
   const avgNb = nbs.reduce((a, b) => a + b, 0) / nbs.length;
   const rel = +(e0 - avgNb).toFixed(1);
   return { elev: Math.round(e0), slope, rel };
-}
-
-// Komşuluk + yerel eğim türetme (bir ilçedeki mahalleler için)
-async function enrichMahalleTopology(provKey, distKey, mahList) {
-  const cacheKey = `topo:${provKey}:${distKey}`;
-  const cached = await cacheGet(cacheKey);
-  if (cached && cached.length === mahList.length) {
-    mahList.forEach((m, i) => Object.assign(m, cached[i]));
-    return true;
-  }
-  const elevs = await fetchBatchElevations(mahList, 11);
-  const nbs = mahList.map(() => []);
-  for (let i = 0; i < mahList.length; i++) {
-    const a = mahList[i].bbox;
-    if (!a) continue;
-    for (let j = i + 1; j < mahList.length; j++) {
-      const b = mahList[j].bbox;
-      if (!b) continue;
-      if (a[0] <= b[2] + 0.003 && a[2] >= b[0] - 0.003 && a[1] <= b[3] + 0.003 && a[3] >= b[1] - 0.003) {
-        nbs[i].push(j); nbs[j].push(i);
-      }
-    }
-  }
-  const d8 = E.buildD8Flow(mahList, (_, i) => elevs[i], (_, i) => nbs[i]);
-  const packed = mahList.map((m, i) => {
-    const e0 = elevs[i];
-    let slSum = 0, slCnt = 0, nbSum = 0;
-    for (const j of nbs[i]) {
-      if (e0 != null && elevs[j] != null) {
-        const distM = Math.max(120, Math.hypot((m.lon - mahList[j].lon) * 88000, (m.lat - mahList[j].lat) * 111300));
-        slSum += Math.abs(e0 - elevs[j]) / distM * 100;
-        nbSum += elevs[j];
-        slCnt++;
-      }
-    }
-    const res = {
-      elev: e0 != null ? Math.round(e0) : (m.elev ?? 50),
-      slope: slCnt ? +(slSum / slCnt).toFixed(1) : (m.slope ?? 5.0),
-      rel: slCnt ? +(e0 - nbSum / slCnt).toFixed(1) : 0,
-      terrSrc: e0 != null ? "" : L("ilçe değeri", "district value"),
-      acc: d8.acc[i] || 1,
-      downIdx: d8.down[i],
-      nb: nbs[i]
-    };
-    Object.assign(m, res);
-    return res;
-  });
-  // Rakım karoları gelmediyse yedek değerler kalıcı saklanmaz
-  if (elevs.every(v => v != null)) await cacheSet(cacheKey, packed);
-  return true;
 }
 
 // --- Sıfır Bağımlılıklı TopoJSON Çözücü (Natural Earth Admin-1) ---
@@ -835,7 +703,7 @@ export {
   cacheGet, cacheSet, cacheKeys, cacheClear,
   geomMetrics, decodeTopoJson, pointInRing, pointInPolygonComponent, pointInGeometry, buildSpatialIndex,
   fetchPopulation, fetchClimate, fetchBasins, fetchEvents, fetchEventFile, fetchYear, fetchForecast, fetchStatus, requestRefresh, fetchLocationDetail,
-  fetchDistrictsForProvince, fetchDistrictsForRegion, fetchMahalleForDistrict,
-  fetchBatchElevations, fetchLocalTopology, enrichMahalleTopology,
+  fetchDistrictsForProvince, fetchDistrictsForRegion,
+  fetchBatchElevations, fetchLocalTopology,
   searchNominatim, reverseNominatim
 };

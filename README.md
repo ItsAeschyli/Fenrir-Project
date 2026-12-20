@@ -7,7 +7,9 @@ Hava durumu uygulamaları "40 mm yağacak" der. Aiolus o yağışın *bu ilçede
 - Türkçe ve İngilizce arayüz (üstteki **EN / TR** düğmesi).
 - Telefon düzeni: alt menü, parmakla çekilen panel. İlk açılışta ilçe ve yaş sorulur; cevaplar yalnız tarayıcıda durur.
 - Dünya verisi (7 MB) açılışı bekletmez: bilgisayarda açılıştan sonra arkada, telefonda yalnız istenince iner.
-- Türkiye'nin 81 ili, 973 ilçesi ve yaklaşık 13.800 mahallesi. Dünyanın geri kalanı için bölge düzeyinde görünüm.
+- Türkiye'nin 81 ili ve 973 ilçesi. Dünyanın geri kalanı için bölge düzeyinde görünüm.
+- Haritada uzaktan ülke, ortadan il veya eyalet, yakından ilçe seçilir. Ülkenin puanı en riskli ilinin ya da bölgesinin puanıdır.
+- Tek bir tehlike seçilince haritada ölçüsü yazar: uyarı veren yerlerde yağış, hamle, en düşük sıcaklık veya PM2.5; Sıcak haritasında her yerin sıcaklığı.
 - Beş tehlike: sel, sıcak, fırtına, don, hava kirliliği (ayrıca dolu ve gök gürültülü fırtına).
 - Yaş, sağlık ve konut bilgisine göre kişisel puan. Bilgiler tarayıcıdan çıkmaz.
 - İzlenen yerin puanı eşiği geçince tarayıcı bildirimi, WhatsApp ve SMS ile paylaşma.
@@ -125,7 +127,7 @@ Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek mod
 | `react/src/core/` | Yer kayıtları, puanlama, doğrulama, mesajlar, kullanıcı eylemleri |
 | `react/src/state/` | Tek durum deposu |
 | `react/src/map/`, `react/src/components/` | Harita (Leaflet) ve ekran bileşenleri |
-| `react/public/harita/` | Ülke, il, ilçe ve İzmir mahalle sınırları |
+| `react/public/harita/` | Ülke, il ve ilçe sınırları |
 | `react/dist/` | Derlenmiş arayüz; sunucu bunu yayımlar |
 | `aiolus_server.py` | Yerel sunucu, istasyon sorgusu, 15 dakikada bir güncelleme denetimi |
 | `collector.py` | Tahmin toplayıcı |

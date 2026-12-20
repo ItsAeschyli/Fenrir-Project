@@ -25,8 +25,8 @@ export function applyTuikCsv(txt) {
   for (const r of parsed.rows) {
     const il = col("il") >= 0 ? E.normProv(r[col("il")]) : "";
     const ilce = col("ilce") >= 0 ? E.normName(r[col("ilce")]) : "";
-    const mah = col("mahalle") >= 0 ? E.normMah(r[col("mahalle")]) : "";
-    const key = mah && il && ilce ? `${il}|${ilce}|${mah}` : il && ilce ? `${il}|${ilce}` : (il || E.normProv(r[0]));
+    if (col("mahalle") >= 0 && r[col("mahalle")]) continue; // eski şablonun mahalle satırı ilçenin değerini ezmesin
+    const key = il && ilce ? `${il}|${ilce}` : (il || E.normProv(r[0]));
     if (!key) continue;
     const obj = {};
     if (col("nufus") >= 0 && toN(r[col("nufus")]) != null) obj.pop = toN(r[col("nufus")]);
@@ -56,7 +56,7 @@ export function applyCustomGeoJSON(txt, fname) {
     const list = fc.features.filter(f => f.geometry && /Polygon/.test(f.geometry.type)).map((f, i) => {
       ensureGeomCompBboxes(f.geometry);
       const p = f.properties || {};
-      const name = p.name || p.ilce || p.mahalle || p.AD || p.NAME_2 || L(`Alan ${i + 1}`, `Area ${i + 1}`);
+      const name = p.name || p.ilce || p.AD || p.NAME_2 || L(`Alan ${i + 1}`, `Area ${i + 1}`);
       const gm = S.geomMetrics(f.geometry);
       return {
         id: `custom:${i}:${E.normName(name)}`, level: "district", parentId: prov.id,
@@ -73,7 +73,7 @@ export function applyCustomGeoJSON(txt, fname) {
     DISTRICT_SPATIAL_MAP.delete(rKey);
     DISTRICT_SPATIAL_MAP.delete("TR");
     getDistrictSpatialIndex(rKey, list);
-    st.activeCountry = COUNTRY_BY_ISO.get(prov.countryIso); st.activeProv = prov; st.activeDist = null; st.scope = "province";
+    st.activeCountry = COUNTRY_BY_ISO.get(prov.countryIso); st.activeProv = prov; st.scope = "province";
     clearEvalCache();
     changed();
     return L(`${fname}: ${list.length} poligon haritaya yüklendi.`, `${fname}: ${list.length} polygons loaded on the map.`);

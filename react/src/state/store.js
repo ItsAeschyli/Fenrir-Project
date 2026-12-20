@@ -36,7 +36,6 @@ export const st = {
   sideCollapsed: false,
   sideMobileOpen: false,
   drawerOpen: true,
-  drawerExpanded: false,
   sheet: "half",        // telefonda alt panelin boyu: peek | half | full
   home: read("aiolus_home"),  // { id, name, provName } ya da { skip: true }; yalnız bu tarayıcıda durur
   welcome: false,
@@ -53,18 +52,18 @@ export const st = {
   scope: "world",
   activeCountry: null,
   activeProv: null,
-  activeDist: null,
   selected: null,
   point: null,      // serbest nokta işareti
   gpsPos: null,
   distLoading: false,
+  openArea: null, // "... haritada göster" ile açılan ülke ya da il
   distMsg: "",
   // harita
   layer: pick(qs.get("layer"), v => LAYER_IDS.includes(v), "composite"),
   baseType: "roadmap",
   opacity: 0.72,
   hourIdx: -1,
-  opts: { borders: true, flow: true, wind: true, front: true, labels: false },
+  opts: { borders: true, wind: true, front: true, labels: false },
   // veri ve model
   scenario: "live",
   rankSort: "score",
@@ -73,6 +72,9 @@ export const st = {
   watch: Object.assign({ thr: 40, list: [], sent: {} }, read("aiolus_watch")),
   proof: { running: false, status: "", result: null }
 };
+
+// Eski sürümde izlenen mahalleler serbest nokta olarak izlenmeyi sürdürür
+for (const w of st.watch.list) if (w.level === "mahalle") w.level = "point";
 
 // Adres satırından gelen ilk istekler
 const scen = qs.get("scen");

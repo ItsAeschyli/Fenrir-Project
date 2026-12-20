@@ -1,11 +1,12 @@
 // Birkaç yerde kullanılan küçük parçalar ve simgeler.
+import { LOGO, LOGO_W, LOGO_H } from "./logo.js";
 import { riskClass } from "../engine/engine.js";
 
 const Svg = ({ size = 16, w = 2, children }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 export const Icon = {
-  logo: () => <Svg size={19} w={2.3}><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" /></Svg>,
+  logo: () => <svg viewBox={`-8 -8 ${LOGO_W + 16} ${LOGO_H + 16}`} fill="currentColor" stroke="currentColor" strokeWidth="10" strokeLinejoin="round" fillRule="evenodd" aria-hidden="true"><path d={LOGO} /></svg>,
   palette: () => <Svg size={17}>
     {[[13.5, 6.5], [17.5, 10.5], [8.5, 7.5], [6.5, 12.5]].map(([x, y]) => <circle key={x} cx={x} cy={y} r=".5" fill="currentColor" />)}
     <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />

@@ -38,16 +38,6 @@ class Nufus(unittest.TestCase):
         self.assertLess(d["istanbul|sile"], d["istanbul|kadikoy"])
         self.assertEqual(d["istanbul|esenyurt"], 1003905)
 
-    def test_mahalle_dosyalari(self):
-        files = list((ROOT / "data" / "mahalle").glob("*.json"))
-        self.assertEqual(len(files), 80)  # İzmir: react/public/harita/izmir_mahalle.json
-        for f in files:
-            data = json.loads(f.read_text(encoding="utf-8"))
-            for dist, recs in data["d"].items():
-                self.assertIn(f"{f.stem}|{dist}", self.pop["districts"])
-                for r in recs:
-                    self.assertTrue(35 < r["c"][0] < 43 and 25 < r["c"][1] < 45, (f.stem, r["n"]))
-
 
 class Tahmin(unittest.TestCase):
     def test_sema(self):
@@ -184,7 +174,7 @@ class Sunucu(unittest.TestCase):
 
     def test_yalniz_izinli_dosyalar(self):
         js = next((SITE / "assets").glob("*.js")).name
-        for p in ("/", "/?mode=uzman", "/assets/" + js, "/harita/tr_il.json", "/simge.svg", "/data/forecast_tr.json", "/data/mahalle/van.json", "/data/olaylar.json",
+        for p in ("/", "/?mode=uzman", "/assets/" + js, "/harita/tr_il.json", "/simge.svg", "/data/forecast_tr.json", "/data/olaylar.json",
                   "/data/olay/2021-08-karadeniz.json", "/data/havza.json", "/data/iklim_normal.json"):
             self.assertEqual(self.get(p)[0], 200, p)
         for p in ("/aiolus_server.py", "/collector.py", "/data/aiolus.log", "/data/quota.json", "/data/%2e%2e/collector.py",

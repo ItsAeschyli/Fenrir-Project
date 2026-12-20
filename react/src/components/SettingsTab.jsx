@@ -25,7 +25,7 @@ H: 0.2 / 0.4 / 0.6 / 0.8 = official class limits
    frost  departure from the monthly normal (MGM normals)
 E = density and population · V = age, household, SEGE, buildings
 T = basin slope and size (for floods)`);
-const TEMPLATE = "il;ilce;mahalle;nufus;p65;p04;hane;sege;kronik;klimasiz;yesil;gecirimsiz;bina_eski\nİzmir;Konak;Alsancak;18500;19.4;3.8;2.45;1;18;12;4.5;0.82;65\nRize;Merkez;;152000;14.8;4.7;2.78;3;14;45;12;0.58;42\n";
+const TEMPLATE = "il;ilce;nufus;p65;p04;hane;sege;kronik;klimasiz;yesil;gecirimsiz;bina_eski\nİzmir;Konak;317399;19.4;3.8;2.45;1;18;12;4.5;0.82;65\nRize;Merkez;153597;14.8;4.7;2.78;3;14;45;12;0.58;42\n";
 
 function DropZone({ accept, onText, children }) {
   const [over, setOver] = useState(false), [msg, setMsg] = useState("");
@@ -63,8 +63,8 @@ export default function SettingsTab() {
     </Card>
     <Card title={L("CSV / GeoJSON içe aktar", "Import CSV / GeoJSON")} side={<Btn onClick={() => download("Aiolus_TUIK_Sablon.csv", TEMPLATE)}>{L("Şablon İndir", "Download template")}</Btn>}>
       <DropZone accept=".csv,.txt,.tsv" onText={applyTuikCsv}>{L("CSV dosyasını sürükleyin veya seçin", "Drop or choose a CSV file")}</DropZone>
-      <Hint>{L("Sütunlar", "Columns")}: <code className="mono">il;ilce;mahalle;nufus;p65;p04;hane;sege;kronik;klimasiz;yesil;gecirimsiz;bina_eski</code>. {L("Boş bırakılan sütunlar atlanır.", "Empty columns are skipped.")}</Hint>
-      <DropZone accept=".geojson,.json" onText={applyCustomGeoJSON}>{L("Özel GeoJSON sınır dosyası yükle (İlçe / Mahalle)", "Upload custom GeoJSON boundaries (district / neighbourhood)")}</DropZone>
+      <Hint>{L("Sütunlar", "Columns")}: <code className="mono">il;ilce;nufus;p65;p04;hane;sege;kronik;klimasiz;yesil;gecirimsiz;bina_eski</code>. {L("Boş bırakılan sütunlar atlanır.", "Empty columns are skipped.")}</Hint>
+      <DropZone accept=".geojson,.json" onText={applyCustomGeoJSON}>{L("Özel GeoJSON sınır dosyası yükle (ilçe)", "Upload custom GeoJSON boundaries (districts)")}</DropZone>
     </Card>
     <Card title={L("Tarayıcı önbelleği", "Browser cache")} side={<Btn onClick={clearCache}>{L("Temizle", "Clear")}</Btn>}><Hint>{st.cacheText}</Hint></Card>
   </>;

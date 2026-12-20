@@ -57,6 +57,13 @@ export function flyTo(lat, lon, zoom) {
   map.setView(map.unproject(p.add([(c.right - c.left) / 2, (c.bottom - c.top) / 2]), zoom), zoom);
 }
 
+// Yerin ekrana sığdığı yakınlık
+export function fitZoom(ent) {
+  if (!map || noSize() || !ent?.bbox) return 99;
+  const [x0, y0, x1, y1] = ent.bbox, c = isPhone() && covered();
+  return map.getBoundsZoom([[y0, x0], [y1, x1]], false, c ? [c.left + c.right, c.top + c.bottom] : [84, 96]);
+}
+
 function fitBox(bb, fresh = true) {
   if (noSize()) { waiting = () => fitBox(bb); return; }
   waiting = null;
@@ -70,7 +77,7 @@ function fitBox(bb, fresh = true) {
 export function fitEntity(ent) {
   if (!map || !ent) return;
   if (ent.bbox && ent.bbox.length === 4) fitBox(ent.bbox);
-  else if (ent.lat != null && ent.lon != null) flyTo(ent.lat, ent.lon, ent.level === "point" ? 13 : ent.level === "mahalle" ? 14 : 10);
+  else if (ent.lat != null && ent.lon != null) flyTo(ent.lat, ent.lon, ent.level === "point" ? 13 : 10);
 }
 export function fitCountry(c) {
   if (!map || !c) return;
@@ -80,7 +87,6 @@ export function fitCountry(c) {
 export function focusSelected() {
   if (st.selected) return fitEntity(st.selected);
   if (st.gpsPos) return flyTo(st.gpsPos.lat, st.gpsPos.lng, 12);
-  if (st.activeDist) return fitEntity(st.activeDist);
   if (st.activeProv) return fitEntity(st.activeProv);
   if (st.activeCountry) return fitCountry(st.activeCountry);
   flyTo(28, 22, 3);

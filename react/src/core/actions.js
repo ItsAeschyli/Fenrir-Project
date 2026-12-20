@@ -3,9 +3,9 @@ import * as E from "../engine/engine.js";
 import * as S from "../services/services.js";
 import { st, init, isPhone, bump, changed, showToast, save, forget, saveCfg, saveProfile, emptyProfile, applyAppearance } from "../state/store.js";
 import {
-  COUNTRY_BY_ISO, REGIONS_BY_COUNTRY, GLOBAL_WORLD_ENTITIES, PROVINCES, PROV_BY_KEY, DISTRICTS_BY_REGION, MAHALLE_BY_DIST, FORECAST,
-  DETAIL_DATA, EVENTS, REPLAY, WORLD_SPATIAL_IDX, WORLD_READY, loadWorldGeo, initWorld, trDistrictAt, setReplay, setBaseData, loadGeo, loadIzmirMahalle, initEmbeddedData, getDistrictSpatialIndex,
-  ensureGeomCompBboxes, decodeIzmirMahalleFor, buildDistrictEntitiesFromFC
+  COUNTRY_BY_ISO, REGIONS_BY_COUNTRY, GLOBAL_WORLD_ENTITIES, PROVINCES, PROV_BY_KEY, DISTRICTS_BY_REGION, FORECAST,
+  DETAIL_DATA, EVENTS, REPLAY, WORLD_SPATIAL_IDX, WORLD_READY, loadWorldGeo, initWorld, trDistrictAt, setReplay, setBaseData, loadGeo, initEmbeddedData, getDistrictSpatialIndex,
+  buildDistrictEntitiesFromFC, countryEntity
 } from "./places.js";
 import { evalOf, clearEvalCache, forgetEval, forecastOf, cellInputs, TR_DISTRICTS } from "./evaluate.js";
 import { scoreEvent, validateEvents, validateYear, sensitivity } from "./validate.js";
@@ -103,10 +103,10 @@ export async function refreshNow() {
 const pending = new Set();
 // Seçili yer için istasyon ölçümü (ve dosyada yoksa nokta tahmini)
 async function fetchDetail(ent, force = false) {
-  if (!ent || ent.lat == null || ent.lon == null || REPLAY || DATA_OFF) return;
+  if (!ent || ent.level === "country" || ent.lat == null || ent.lon == null || REPLAY || DATA_OFF) return;
   const old = DETAIL_DATA.get(ent.id);
   if (!force && old && Date.now() - old.at < 20 * 60 * 1000) return;
-  const dk = ent.level === "mahalle" || ent.level === "point" ? ent.distKey : ent.level === "district" ? ent.key : "";
+  const dk = ent.level === "point" ? ent.distKey : ent.level === "district" ? ent.key : "";
   const dName = dk && ent.provKey ? ((DISTRICTS_BY_REGION.get(`TR|${ent.provKey}`) || []).find(d => d.key === dk) || {}).name || "" : "";
   const src = forecastOf(ent);
   const fx = !src || !cellInputs(src.c) || (!ent.isTurkey && !!src.via); // dosyadaki tahmin yeterliyse ücretsiz hak harcanmaz
@@ -132,11 +132,12 @@ async function fetchDetail(ent, force = false) {
 
 // ---------- Kapsam ve seçim ----------
 let loadingKey = "";
-function setScope(scope, country = st.activeCountry, prov = null, dist = null) {
+function setScope(scope, country = st.activeCountry, prov = null) {
   nav++;
   // Başka yere geçildiyse eski yerin "yükleniyor" yazısı kalkar; geç gelen yanıtı da ekrana çıkmaz
-  if (loadingKey && loadingKey !== `${prov?.id}|${dist?.id}`) { loadingKey = ""; Object.assign(st, { distLoading: false, distMsg: "" }); showToast(""); }
-  Object.assign(st, { scope, activeCountry: country, activeProv: prov, activeDist: dist });
+  if (loadingKey && loadingKey !== prov?.id) { loadingKey = ""; Object.assign(st, { distLoading: false, distMsg: "" }); showToast(""); }
+  Object.assign(st, { scope, activeCountry: country, activeProv: prov });
+  if (st.openArea !== prov?.id && st.openArea !== `ctry:${country?.iso2}`) st.openArea = null;
 }
 const trCountry = () => COUNTRY_BY_ISO.get("TR");
 const distWord = c => low(kind(c.distLabel));
@@ -164,6 +165,7 @@ export async function selectCountry(iso2) {
   const country = COUNTRY_BY_ISO.get(String(iso2).toUpperCase());
   if (!country) return;
   setScope("country", country);
+  st.openArea = `ctry:${country.iso2}`;
   const regs = REGIONS_BY_COUNTRY.get(country.iso2) || [];
   if (country.iso2 === "TR") pickTop(); else if (regs.length) st.selected = topInView(country, regs);
   fitCountry(country);
@@ -173,11 +175,13 @@ export async function selectCountry(iso2) {
 export function showWholeCountry() {
   Object.assign(st, { distLoading: false, distMsg: "" });
   setScope("country");
+  st.openArea = `ctry:${st.activeCountry.iso2}`;
   fitCountry(st.activeCountry);
   changed();
 }
 export function showWholeProvince() {
   setScope("province", st.activeCountry, st.activeProv);
+  st.openArea = st.activeProv.id;
   st.selected = st.activeProv;
   fitEntity(st.activeProv);
   changed();
@@ -196,10 +200,13 @@ export function selectEntity(ent, shouldZoom = false) {
   if (ent.level === "district" && ent.provKey) {
     const iso = ent.countryIso || "TR", c = COUNTRY_BY_ISO.get(iso);
     const prov = (REGIONS_BY_COUNTRY.get(iso) || []).find(r => r.key === ent.provKey) || PROV_BY_KEY.get(ent.provKey);
-    if (c && prov) {
-      if (st.scope !== "district" || !st.activeDist || st.activeDist.id !== ent.id) setScope("province", c, prov);
-      else Object.assign(st, { activeCountry: c, activeProv: prov });
-    }
+    if (c && prov) setScope("province", c, prov);
+  } else if (ent.level === "country") {
+    setScope("country", COUNTRY_BY_ISO.get(ent.countryIso));
+    st.openArea = null;
+  } else if (ent.level === "province" && st.scope === "province" && (st.activeProv?.id !== ent.id || st.openArea === ent.id)) {
+    setScope("country", COUNTRY_BY_ISO.get(ent.countryIso || "TR")); // uzaklaşıp il seçilince ilçe görünümünden çıkılır
+    st.openArea = null;
   }
   if (ent.level !== "point") st.point = null;
   st.selected = ent;
@@ -213,6 +220,7 @@ export async function openProvince(prov) {
   if (!prov) return;
   const country = COUNTRY_BY_ISO.get(prov.countryIso || "TR") || trCountry();
   setScope("province", country, prov);
+  st.openArea = prov.id;
   st.selected = prov; showPlace(); hidePage();
   fetchDetail(prov);
   fitEntity(prov);
@@ -220,7 +228,7 @@ export async function openProvince(prov) {
   Object.assign(st, { distLoading: false, distMsg: "" });
   if (DISTRICTS_BY_REGION.has(rKey)) return changed();
 
-  const key = loadingKey = `${prov.id}|undefined`, here = () => loadingKey === key;
+  const key = loadingKey = prov.id, here = () => loadingKey === key;
   st.distLoading = true;
   st.distMsg = L(`${prov.name} ${distWord(country)} sınırları yükleniyor…`, `Loading ${distWord(country)} boundaries for ${prov.name}…`);
   showToast(st.distMsg);
@@ -244,61 +252,6 @@ export async function openProvince(prov) {
   loadingKey = "";
   st.distLoading = false;
   changed();
-}
-
-export async function openDistrict(dist) {
-  const iso = dist.countryIso || "TR";
-  const country = COUNTRY_BY_ISO.get(iso) || trCountry();
-  const prov = (REGIONS_BY_COUNTRY.get(iso) || PROVINCES).find(r => r.key === dist.provKey) || st.activeProv;
-  setScope("district", country, prov, dist);
-  st.selected = dist; showPlace(); hidePage();
-  fetchDetail(dist);
-  fitEntity(dist);
-  const mKey = `${iso}|${prov.key}|${dist.key}`;
-  if (!MAHALLE_BY_DIST.has(mKey)) {
-    const key = loadingKey = `${prov.id}|${dist.id}`, here = () => loadingKey === key;
-    if (iso === "TR" && prov.key === "izmir" && dist.seedIdx != null) {
-      try { await loadIzmirMahalle(); decodeIzmirMahalleFor(dist); }
-      catch (err) { if (!here()) return; loadingKey = ""; showToast(`${L("Mahalle sınırları alınamadı", "Neighbourhood boundaries could not be loaded")}: ${err.message}`, 4000); setScope("province", country, prov); }
-    }
-    else {
-      showToast(L(`${dist.name} mahalle sınırları ve rakımları yükleniyor…`, `Loading neighbourhoods and elevations for ${dist.name}…`));
-      try {
-        const { fc, fromCache } = await S.fetchMahalleForDistrict(prov, dist);
-        const list = mahalleEntities(country, prov, dist, fc);
-        await S.enrichMahalleTopology(prov.key, dist.key, list);
-        MAHALLE_BY_DIST.set(mKey, list);
-        updateCacheStats();
-        if (!here()) return changed();
-        showToast(fromCache ? L(`${dist.name}: ${list.length} mahalle yüklendi.`, `${dist.name}: ${list.length} neighbourhoods loaded.`) : L(`${dist.name}: ${list.length} mahalle ve D8 akış ağı hazır.`, `${dist.name}: ${list.length} neighbourhoods and D8 flow network ready.`), 2600);
-      } catch (err) {
-        if (!here()) return;
-        loadingKey = "";
-        showToast(`${L("Mahalle sınırları alınamadı", "Neighbourhood boundaries could not be loaded")}: ${err.message}`, 4000);
-        setScope("province", country, prov);
-      }
-    }
-    if (here()) loadingKey = "";
-  }
-  changed();
-}
-
-function mahalleEntities(country, prov, dist, fc) {
-  const iso = country.iso2, dens = (dist.pop || 30000) / Math.max(1, dist.area || 50);
-  return fc.features.map((f, idx) => {
-    if (f.geometry) ensureGeomCompBboxes(f.geometry);
-    const p = f.properties, area = p.area || 1.2, key = E.normMah(p.name);
-    return {
-      parentId: dist.id, id: `mah:${iso}:${prov.key}:${dist.key}:${key}_${idx}`, level: "mahalle",
-      countryIso: iso, countryName: country.name, isTurkey: iso === "TR",
-      provKey: prov.key, provName: prov.name, distKey: dist.key, distName: dist.name, key, name: p.name,
-      lat: p.lat, lon: p.lon, area, pop: p.pop || Math.max(120, Math.round(dens * area)), popEst: !p.pop,
-      p65: dist.p65, p04: dist.p04, hh: dist.hh, sege: dist.sege,
-      elev: dist.elev, slope: dist.slope, rel: 0, coast: dist.coast, basin: dist.basin, acc: 1,
-      bbox: p.bbox, feature: f,
-      vSrc: dist.p65 == null ? L("Demografi verisi yok", "No demographic data") : iso === "TR" ? L("Yaş/hane/SEGE il ort.", "Age/household/SEGE province avg.") : L("Üst bölge değeri", "Parent region value")
-    };
-  });
 }
 
 // Haritadaki serbest nokta: içinde bulunduğu bölgenin verisi, noktanın kendi rakımı ve adı
@@ -366,15 +319,7 @@ export function locateMe() {
 export async function goToHit(h) {
   if (h.kind === "country") return selectCountry(h.country.iso2);
   if (h.kind === "prov") return openProvince(h.ent);
-  if (h.kind === "dist" || h.kind === "mah") return selectEntity(h.ent, true);
-  if (h.kind === "iz_mah") {
-    const d = (DISTRICTS_BY_REGION.get("TR|izmir") || []).find(x => x.name === h.dName);
-    if (!d) return;
-    await openDistrict(d);
-    const m = (MAHALLE_BY_DIST.get("TR|izmir|" + d.key) || []).find(x => x.key === E.normMah(h.label));
-    if (m) selectEntity(m, true);
-    return;
-  }
+  if (h.kind === "dist") return selectEntity(h.ent, true);
   flyTo(h.lat, h.lon, 12);
   return analyzePoint(h.lat, h.lon, h.label);
 }
@@ -435,9 +380,8 @@ export const homeByGps = () => new Promise((ok, no) => {
 
 export async function focusWatched(w) {
   if (!w || (!w.isTurkey && !await needWorld())) return;
-  const live = GLOBAL_WORLD_ENTITIES.find(x => x.id === w.id)
-    || (w.provKey ? (DISTRICTS_BY_REGION.get(`${w.countryIso || "TR"}|${w.provKey}`) || []).find(x => x.id === w.id) : null)
-    || (w.provKey && w.distKey ? (MAHALLE_BY_DIST.get(`${w.countryIso || "TR"}|${w.provKey}|${w.distKey}`) || []).find(x => x.id === w.id) : null);
+  const live = (w.level === "country" && countryEntity(w.countryIso)) || GLOBAL_WORLD_ENTITIES.find(x => x.id === w.id)
+    || (w.provKey ? (DISTRICTS_BY_REGION.get(`${w.countryIso || "TR"}|${w.provKey}`) || []).find(x => x.id === w.id) : null);
   if (live) return selectEntity(live, true);
   if (w.lat != null && w.lon != null) {
     hidePage();
@@ -452,7 +396,7 @@ export function clearProfile() { st.profile = emptyProfile(); st.home = null; fo
 
 export async function updateCacheStats() {
   const keys = (await S.cacheKeys()).map(String), n = p => keys.filter(k => k.startsWith(p)).length;
-  st.cacheText = L(`Tarayıcıda saklanan ek sınırlar: ${n("dist:")} bölgenin ilçeleri, ${n("mah:")} ilçenin mahalleleri. Türkiye'nin ilçe sınırları uygulamayla birlikte gelir.`, `Extra boundaries stored in the browser: districts of ${n("dist:")} regions, neighbourhoods of ${n("mah:")} districts. Türkiye's district boundaries ship with the app.`);
+  st.cacheText = L(`Tarayıcıda saklanan ek sınırlar: ${n("dist:")} bölgenin ilçeleri. Türkiye'nin ilçe sınırları uygulamayla birlikte gelir.`, `Extra boundaries stored in the browser: districts of ${n("dist:")} regions. Türkiye's district boundaries ship with the app.`);
   bump();
 }
 export async function clearCache() {

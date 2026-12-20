@@ -3,22 +3,22 @@ import { useEffect, useMemo, useState } from "react";
 import * as E from "../engine/engine.js";
 import { EN, L, low, kind, kinds, byName } from "../core/i18n.js";
 import { st, useStore, changed } from "../state/store.js";
-import { COUNTRIES, EVENTS, REPLAY, WORLD_READY, GLOBAL_WORLD_ENTITIES, REGIONS_BY_COUNTRY, DISTRICTS_BY_REGION, MAHALLE_BY_DIST } from "../core/places.js";
+import { COUNTRIES, EVENTS, REPLAY, WORLD_READY, GLOBAL_WORLD_ENTITIES, REGIONS_BY_COUNTRY, DISTRICTS_BY_REGION } from "../core/places.js";
 import { TR_DISTRICTS, ALARM, evalOf, evalVersion, activeEntities, layerRisk, popAbove } from "../core/evaluate.js";
 import { LAYERS, HAZ_LAYERS, hazardName, hourLabel, layerMetric } from "../core/layers.js";
 import { fmt, fmt1, shortPop, trDate } from "../core/format.js";
 import {
-  setLayer, setHour, setOpt, locateMe, selectEntity, enterReplay, exitReplay, selectCountry, showWholeCountry, showWholeProvince, openProvince, openDistrict, ensureWorld, goHome
+  setLayer, setHour, setOpt, locateMe, selectEntity, enterReplay, exitReplay, selectCountry, showWholeCountry, showWholeProvince, openProvince, ensureWorld, goHome
 } from "../core/actions.js";
 import { Btn, Icon, LinkBtn, Card, Hint, Pill, Seg } from "./ui.jsx";
 
 // Özetin ve tehlike düğmelerinin dayandığı liste: Türkiye'de ilçeler, dünyada bölgeler
 function useOverview() {
   const isTr = st.scope !== "world" && (!st.activeCountry || st.activeCountry.iso2 === "TR");
-  const iso = st.activeCountry?.iso2 || "", provId = st.activeProv?.id || "", distId = st.activeDist?.id || "";
+  const iso = st.activeCountry?.iso2 || "", provId = st.activeProv?.id || "";
   const list = useMemo(
     () => (isTr ? TR_DISTRICTS() : activeEntities()).map(d => ({ d, ev: evalOf(d) })).filter(x => !x.ev.missing),
-    [isTr, st.scope, iso, provId, distId, evalVersion, st.hourIdx, DISTRICTS_BY_REGION.size, MAHALLE_BY_DIST.size]
+    [isTr, st.scope, iso, provId, evalVersion, st.hourIdx, DISTRICTS_BY_REGION.size]
   );
   return { isTr, unit: isTr ? L("ilçe", "districts") : L("bölge", "regions"), list, val: (x, k) => k === "composite" ? x.ev.composite : x.ev.R[k] };
 }
@@ -124,7 +124,6 @@ function DistrictGuide({ c, prov, dists, sel }) {
   return <>
     <div className="step-dist-pill"><span>📍 {sel.name}</span><Pill r={r} style={{ fontSize: 10.5 }}>{m.missing ? L("Veri yok", "No data") : `${E.riskClass(r).n} · ${m.txt}`}</Pill></div>
     <div className="step-dist-actions">
-      <Btn primary onClick={() => openDistrict(sel)}>{L("Mahalleler →", "Neighbourhoods →")}</Btn>
       <Btn onClick={showWholeProvince}>{L(`${prov.name} Geneli`, `All of ${prov.name}`)}</Btn>
     </div>
   </>;
@@ -134,18 +133,17 @@ function PlacePicker() {
   const c = st.activeCountry, prov = st.activeProv, n = fmt(activeEntities().length);
   const regs = useMemo(() => c ? (REGIONS_BY_COUNTRY.get(c.iso2) || []).slice().sort(byName) : [], [c?.iso2]);
   const dists = useMemo(() => c && prov ? (DISTRICTS_BY_REGION.get(`${c.iso2}|${prov.key}`) || []).slice().sort(byName) : [], [c?.iso2, prov?.key, DISTRICTS_BY_REGION.size]);
-  const sel = prov && (st.selected?.level === "district" ? st.selected : st.scope === "district" ? st.activeDist : null);
+  const sel = prov && (st.selected?.level === "district" ? st.selected : null);
   const others = useMemo(() => COUNTRIES.filter(x => x.iso2 !== "TR").sort(byName), [COUNTRIES.length]);
   return (
     <details className="card-sec d-more">
       <summary>{L("Listeden yer seç", "Choose a place from the list")}</summary>
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-        <div className="sec-lbl"><span>{L("Ülke, il, ilçe", "Country, province, district")}</span><span className="badge">{n} {st.scope === "world" ? kinds(n, "Bölge") : st.scope === "country" ? kinds(n, c.regionLabel) : st.scope === "province" ? kinds(n, c.distLabel) : kinds(n, "Mahalle")}</span></div>
+        <div className="sec-lbl"><span>{L("Ülke, il, ilçe", "Country, province, district")}</span><span className="badge">{n} {st.scope === "world" ? kinds(n, "Bölge") : st.scope === "country" ? kinds(n, c.regionLabel) : kinds(n, c.distLabel)}</span></div>
         <div className="crumb">
           <button type="button" onClick={() => selectCountry()}>{L("Dünya", "World")}</button>
           {c && st.scope !== "world" && <><span className="sep">›</span><button type="button" onClick={() => selectCountry(c.iso2)}>{c.name}</button></>}
           {prov && <><span className="sep">›</span><button type="button" onClick={showWholeProvince}>{prov.name}</button></>}
-          {st.activeDist && <><span className="sep">›</span><span className="badge">{st.activeDist.name}</span></>}
         </div>
         <div className="step-selector">
           <Step n="1" label={L("Ülke", "Country")} state={c ? "done" : "active"}>
@@ -177,7 +175,7 @@ function PlacePicker() {
   );
 }
 
-const OPTS = [["borders", L("Sınır çizgileri", "Boundaries")], ["flow", L("D8 su akış yönü", "D8 water flow direction")], ["wind", L("Rüzgâr yön okları", "Wind arrows")], ["front", L("Yağış cephesi", "Rain front")], ["labels", L("İsim etiketleri", "Name labels")]];
+const OPTS = [["borders", L("Sınır çizgileri", "Boundaries")], ["wind", L("Rüzgâr yön okları", "Wind arrows")], ["front", L("Yağış cephesi", "Rain front")], ["labels", L("İsim etiketleri", "Name labels")]];
 const ExpertLayers = () => <>
   <Card title={L("Bütün katmanlar", "All layers")}>
     <select aria-label={L("Harita katmanı", "Map layer")} value={st.layer} onChange={e => setLayer(e.target.value)}>
@@ -200,14 +198,14 @@ const ExpertLayers = () => <>
 </>;
 
 function Kpis() {
-  const iso = st.activeCountry?.iso2 || "", provId = st.activeProv?.id || "", distId = st.activeDist?.id || "";
+  const iso = st.activeCountry?.iso2 || "", provId = st.activeProv?.id || "";
   const { list, highs, pop, top } = useMemo(() => {
     const l = activeEntities().map(ent => ({ ent, ev: evalOf(ent), m: layerMetric(ent) }));
     const h = l.filter(x => { const r = layerRisk(x.ev); return r != null && r >= ALARM; });
     const p = h.reduce((s, x) => s + popAbove(x.ev, ALARM), 0);
     const t = l.filter(x => !x.m.missing && x.m.v != null).sort((a, b) => b.m.v - a.m.v)[0];
     return { list: l, highs: h, pop: p, top: t };
-  }, [st.scope, iso, provId, distId, evalVersion, st.layer, st.hourIdx, DISTRICTS_BY_REGION.size, MAHALLE_BY_DIST.size]);
+  }, [st.scope, iso, provId, evalVersion, st.layer, st.hourIdx, DISTRICTS_BY_REGION.size]);
   return (
     <div className="kpi-row">
       <div className="kpi-box"><b>{pop >= 1e6 ? fmt1(pop / 1e6) + "M" : fmt(pop)}</b><span title={L("Seçili katmanda puanı 40 ve üzeri olan ilçelerin nüfusu. Nüfusu tahmini olan bölgeler sayılmaz.", "Population of districts scoring 40 or above in the selected layer. Regions with estimated population are not counted.")}>{L("Uyarı altındaki nüfus", "People under a warning")}</span></div>

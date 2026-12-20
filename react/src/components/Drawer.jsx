@@ -5,11 +5,11 @@ import * as E from "../engine/engine.js";
 import { L, pct as per, kind, srv } from "../core/i18n.js";
 import { st, useStore, bump, isPhone } from "../state/store.js";
 import { REPLAY, COUNTRY_BY_ISO } from "../core/places.js";
-import { evalOf, pmAt, srcOf, overIn, currentHazard, layerRisk } from "../core/evaluate.js";
+import { evalOf, pmAt, srcOf, overIn, partWord, currentHazard, layerRisk } from "../core/evaluate.js";
 import { hazardName, hourLabel } from "../core/layers.js";
 import { fmt, fmt1, fmt2, fmtIsoTr, hm, windDirName } from "../core/format.js";
 import { messageFor, waLink, PLAIN, isWatched, toggleWatch } from "../core/messages.js";
-import { selectEntity, openProvince, openDistrict, openTab, setSheet } from "../core/actions.js";
+import { selectEntity, openProvince, showWholeCountry, openTab, setSheet } from "../core/actions.js";
 import { sheetPx } from "../map/controller.js";
 import { FloodChart, LineChart } from "./Charts.jsx";
 import { Btn, Icon, LinkBtn, Hint, Pill } from "./ui.jsx";
@@ -17,9 +17,8 @@ import Welcome from "./Welcome.jsx";
 
 function placeLine(ent) {
   const c = COUNTRY_BY_ISO.get(ent.countryIso) || st.activeCountry; // haritada başka ülke açık olabilir
-  const what = ent.level === "province" ? (ent.isTurkey ? L("İl", "Province") : `${ent.countryName || ""} · ${kind(c ? c.regionLabel : "İl / Eyalet")}`)
+  const what = ent.level === "country" ? L("Ülke", "Country") : ent.level === "province" ? (ent.isTurkey ? L("İl", "Province") : `${ent.countryName || ""} · ${kind(c ? c.regionLabel : "İl / Eyalet")}`)
     : ent.level === "district" ? `${ent.provName} · ${kind(c ? c.distLabel : "İlçe")}`
-    : ent.level === "mahalle" ? `${ent.provName} / ${ent.distName} · ${L("Mahalle", "Neighbourhood")}`
     : `${L("Serbest Nokta", "Free point")} (${ent.country || ent.provName})`;
   const at = `${Math.abs(ent.lat).toFixed(4)}°${ent.lat >= 0 ? L("K", "N") : L("G", "S")}, ${Math.abs(ent.lon).toFixed(4)}°${ent.lon >= 0 ? L("D", "E") : L("B", "W")}`;
   return `${REPLAY ? `${L("GEÇMİŞ OLAY", "PAST EVENT")} (${REPLAY.ev.gun}) · ` : ""}${what} · ${at}`;
@@ -42,7 +41,7 @@ function Summary({ ent, ev, hz, pr, hzR, sev }) {
     <Hint>{ev.missing ? ev.reason : L("Bu tehlike için veri yok", "No data for this hazard")}. {REPLAY ? L("Olay tekrarı yalnızca Türkiye'yi kapsar; arşivde hava kirliliği bulunmaz.", "Event replay covers Türkiye only; the archive has no air pollution data.") : L("Yenile düğmesiyle tekrar deneyin.", "Try again with the refresh button.")}</Hint>
     <Actions list={acts} />
   </>;
-  const worst = ev.at && ev.at[hz], ov = overIn(ev, hz), m = ev.detail?.mgm;
+  const worst = ev.at && ev.at[hz], ov = overIn(ev, hz), part = partWord(ent), m = ev.detail?.mgm;
   return (
     <div className="sum-grid">
       <div className="sum-col">
@@ -55,8 +54,8 @@ function Summary({ ent, ev, hz, pr, hzR, sev }) {
               : <>{L("Genel puan.", "General score.")} <LinkBtn className="link-btn profile-link" onClick={() => openTab("profile")}>{L("Yaşınızı ve sağlığınızı ekleyin", "Add your age and health")}</LinkBtn></>}</span>
           </div>
         </div>
-        {worst && <p className="worst-note">{L("Bu puan ilin tamamının değil, en riskli ilçesi", "This score is not for the whole province but for its riskiest district,")} <LinkBtn onClick={() => selectEntity(worst, true)}>{worst.name}</LinkBtn>{L(" içindir.", ".")} {ov.n
-          ? <>{L("Uyarı olan ilçe:", "Districts with a warning:")} <b>{ov.n} / {ov.of}</b>.</> : <>{L(`${ov.of} ilçenin hiçbirinde uyarı yok.`, `No warning in any of its ${ov.of} districts.`)}</>}</p>}
+        {worst && <p className="worst-note">{L(`Bu puan ${ent.level === "country" ? "ülkenin" : "ilin"} tamamının değil, en riskli ${part[1]}`, `This score is not for the whole ${ent.level === "country" ? "country" : "province"} but for its riskiest ${part[0]},`)} <LinkBtn onClick={() => selectEntity(worst, true)}>{worst.name}</LinkBtn>{L(" içindir.", ".")} {ov.n
+          ? <>{L(`Uyarı olan ${part[0]}:`, `${part[1][0].toUpperCase() + part[1].slice(1)} with a warning:`)} <b>{ov.n} / {ov.of}</b>.</> : <>{L(`${ov.of} ${part[0]} içinde uyarı olan yok.`, `No warning in any of its ${ov.of} ${part[1]}.`)}</>}</p>}
         <h3>{L("Neden?", "Why?")}</h3>
         <ul className="why">{E.whyHazard(sev, hz).map(x => <li key={x}>{x}</li>)}</ul>
       </div>
@@ -127,7 +126,7 @@ function TechCards({ ent, ev, sev }) {
         </>}
         {errs.length > 0 && <KVFull k={L("Not", "Note")}>{errs.map(srv).join(" · ")}</KVFull>}
       </TechCard>
-      <TechCard id="c2" title={L("2 · Arazi ve havza", "2 · Terrain and basin")} badge={ent.terrSrc ? `${L("Eğim", "Slope")}: ${ent.terrSrc}` : "DEM"}>
+      {ent.level !== "country" && <><TechCard id="c2" title={L("2 · Arazi ve havza", "2 · Terrain and basin")} badge={ent.terrSrc ? `${L("Eğim", "Slope")}: ${ent.terrSrc}` : "DEM"}>
         <KV k={L("Rakım", "Elevation")}>{en.elev != null ? `${fmt(en.elev)} m` : "–"}</KV>
         <KV k={L("Arazi Eğimi", "Terrain slope")}>{pct(ent.slope)}</KV>
         <KV k={L("Çukurluk (Δz)", "Depression (Δz)")}>{fmt1(ent.rel ?? 0)} m</KV>
@@ -142,7 +141,7 @@ function TechCards({ ent, ev, sev }) {
         <KV k={L("65+ / 0–4 Yaş", "Age 65+ / 0–4")}>{pct(en.p65)} / {pct(en.p04)}</KV>
         <KV k={L("Hane / Kademe", "Household / SEGE tier")}>{en.hh == null ? "–" : `${fmt1(en.hh)} ${L("kişi", "people")} · ${L("K", "T")}${en.sege}`}</KV>
         <KV k={L("Geçirimsizlik", "Imperviousness")}>{per(Math.round(E.imperviousness(en).val * 100))}</KV>
-      </TechCard>
+      </TechCard></>}
     </div></div>
   );
 }
@@ -205,13 +204,13 @@ const Grip = () => <button type="button" className="drawer-grip" aria-expanded={
 export default function Drawer() {
   useStore();
   const { ref, grab } = useSheet(), folded = isPhone() && st.sheet === "peek";
-  const ent = st.selected, cls = `loc-drawer${st.drawerOpen || isPhone() ? "" : " closed"}${st.drawerExpanded ? " expanded" : ""}`;
+  const ent = st.selected, cls = `loc-drawer${st.drawerOpen || isPhone() ? "" : " closed"}`;
   const close = <button type="button" className="drawer-close" aria-label={L("Seçili konum panelini kapat", "Close the selected place panel")} title={L("Kapat", "Close")} onClick={() => { st.drawerOpen = false; bump(); }}>✕</button>;
   if (st.welcome || !ent) return (
     <section ref={ref} className={cls} aria-label={st.welcome ? L("İlk ayar", "First setup") : L("Seçili konumun verileri", "Data for the selected place")}>
       <div className="drawer-head"><div className="drawer-grab" {...grab}><Grip /><div className="drawer-head-left">{!st.welcome && close}<div style={{ minWidth: 0 }}>
         <h2 className="drawer-title">{st.welcome ? L("Hava sizin için ne kadar riskli?", "How risky is the weather for you?") : L("Bir konum seçin", "Select a place")}</h2>
-        <div className="drawer-sub">{st.welcome ? L("İki kısa soru. Cevaplar yalnız bu cihazda kalır.", "Two short questions. Your answers stay on this device.") : L("Haritada bir ile, ilçeye, mahalleye veya herhangi bir noktaya tıklayın", "Click a province, district, neighbourhood or any point on the map")}</div>
+        <div className="drawer-sub">{st.welcome ? L("İki kısa soru. Cevaplar yalnız bu cihazda kalır.", "Two short questions. Your answers stay on this device.") : L("Haritada bir ülkeye, ile, ilçeye veya herhangi bir noktaya tıklayın", "Click a country, province, district or any point on the map")}</div>
       </div></div></div></div>
       <div className="drawer-body" inert={folded}>{st.welcome ? <Welcome /> : <Hint>{L("Seçtiğiniz yerin puanı, nedeni ve yapmanız gerekenler burada görünür.", "The score, the reason and what to do appear here.")}</Hint>}</div>
     </section>
@@ -231,17 +230,16 @@ export default function Drawer() {
           <div style={{ minWidth: 0 }}>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <h2 className="drawer-title">{ent.name}</h2>
-              <Pill r={mine ? pr.r : mainR}>{mainR != null ? `${mine ? L("Size özel: ", "For you: ") : ev.parts ? L("En riskli ilçe: ", "Riskiest district: ") : ""}${E.riskClass(mine ? pr.r : mainR).n} · ${E.shown(mine ? pr.r : mainR)}` : L("Veri yok", "No data")}</Pill>
+              <Pill r={mine ? pr.r : mainR}>{mainR != null ? `${mine ? L("Size özel: ", "For you: ") : ev.parts ? L(`En riskli ${partWord(ent)[0]}: `, `Riskiest ${partWord(ent)[0]}: `) : ""}${E.riskClass(mine ? pr.r : mainR).n} · ${E.shown(mine ? pr.r : mainR)}` : L("Veri yok", "No data")}</Pill>
             </div>
             <div className="drawer-sub">{placeLine(ent)}</div>
           </div>
         </div></div>
         <div className="drawer-acts" inert={folded}>
+          {ent.level === "country" && <Btn onClick={showWholeCountry}>{ent.isTurkey ? L("İlleri Haritada Göster →", "Show provinces on the map →") : L("Bölgeleri Haritada Göster →", "Show regions on the map →")}</Btn>}
           {ent.level === "province" && <Btn onClick={() => openProvince(ent)}>{L("İlçeleri Haritada Göster →", "Show districts on the map →")}</Btn>}
-          {ent.level === "district" && <Btn onClick={() => openDistrict(ent)}>{L("Mahalleleri Yükle →", "Load neighbourhoods →")}</Btn>}
           <Btn primary aria-pressed={watched} onClick={() => toggleWatch(ent)}><Icon.bell /> {watched ? L("İzleniyor", "Watching") : L("İzle", "Watch")}</Btn>
           {st.expert && <Btn className="btn-all" title={L("Tüm detay başlıklarını aç veya kapat", "Open or close all details")} onClick={() => { st.openCards = new Set(allOpen ? [] : ["c1", "c2", "c3"]); bump(); }}>{allOpen ? L("Tümünü Kapat", "Close all") : L("Tümünü Aç", "Open all")}</Btn>}
-          <Btn title={L("Paneli büyüt/küçült", "Expand/shrink the panel")} aria-label={L("Paneli büyüt veya küçült", "Expand or shrink the panel")} className="btn-expand" onClick={() => { st.drawerExpanded = !st.drawerExpanded; bump(); }}>⇕</Btn>
           <a className="btn sm" href={waLink(messageFor(ent, "sms", PLAIN))} target="_blank" rel="noopener">{L("WhatsApp'ta paylaş", "Share on WhatsApp")}</a>
           <Btn className="btn-print" onClick={printReport}>{L("Yazdır", "Print")}</Btn>
         </div>

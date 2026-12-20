@@ -2,13 +2,11 @@
 
 Çıktılar (data/):
   tr_population.json   il/ilçe nüfusu  - TÜİK ADNKS 2025 (turkiyeapi.dev üzerinden)
-  mahalle/<il>.json    mahalle sınırı + nüfusu - OpenStreetMap (ODbL) + TÜİK
   points.json          tahmin toplayıcının nokta listesi
 
 Kullanım: python araclar/veri_hazirla.py [serin_atlas.db yolu]
 """
 import json, re, sqlite3, sys, urllib.request
-from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,10 +28,6 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s)
 
 
-def norm_mah(s):
-    return re.sub(r"(mahallesi|mahalle|mah|koyu|koy)$", "", norm(s))
-
-
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     return json.load(urllib.request.urlopen(req, timeout=90))
@@ -42,53 +36,6 @@ def get(url):
 def dump(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-
-
-def simplify(pts, tol):
-    """Douglas-Peucker (özyinelemesiz)."""
-    if len(pts) < 5:
-        return pts
-    keep = {0, len(pts) - 1}
-    far = max(range(len(pts)), key=lambda i: (pts[i][0] - pts[0][0]) ** 2 + (pts[i][1] - pts[0][1]) ** 2)
-    keep.add(far)
-    stack = [(0, far), (far, len(pts) - 1)]
-    while stack:
-        a, b = stack.pop()
-        (x1, y1), (x2, y2) = pts[a], pts[b]
-        dx, dy = x2 - x1, y2 - y1
-        L = (dx * dx + dy * dy) ** 0.5 or 1e-12
-        best, bi = 0, None
-        for i in range(a + 1, b):
-            dist = abs(dy * (pts[i][0] - x1) - dx * (pts[i][1] - y1)) / L
-            if dist > best:
-                best, bi = dist, i
-        if bi is not None and best > tol:
-            keep.add(bi)
-            stack += [(a, bi), (bi, b)]
-    return [pts[i] for i in sorted(keep)]
-
-
-def encode(geom):
-    """GeoJSON -> mahData ile aynı delta kodlaması (1e-5 derece)."""
-    polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
-    out = []
-    for poly in polys:
-        rings = []
-        for ring in poly:
-            pts = [(p[0], p[1]) for p in ring]
-            if len(pts) > 1 and pts[0] == pts[-1]:
-                pts = pts[:-1]
-            pts = simplify(pts, 0.00008)
-            if len(pts) < 3:
-                continue
-            q = [(round(x * 1e5), round(y * 1e5)) for x, y in pts]
-            fl = list(q[0])
-            for a, b in zip(q, q[1:]):
-                fl += [b[0] - a[0], b[1] - a[1]]
-            rings.append(fl)
-        if rings:
-            out.append(rings)
-    return out
 
 
 def main():
@@ -129,10 +76,6 @@ def main():
 
     con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro&immutable=1", uri=True)
     plate = {p["id"]: norm(p["name"]) for p in provs}
-    mpop = {}
-    for k, x in by.items():
-        mpop[k] = {norm_mah(y["name"]): y["population"] for f in ("neighborhoods", "villages")
-                   for y in x.get(f, []) if y.get("population")}
     elev = {}
     for pl, name, el in con.execute("select province_plate,name,elev_m from districts where elev_m is not null"):
         k = norm(name)
@@ -153,32 +96,7 @@ def main():
         "names": {f"{d['provKey']}|{d['key']}": (by[k]["province"] + " Merkez" if k[1] == "merkez" else by[k]["name"])
                   for k, d in api_of.items()},
         "missing": [f"{a}|{b}" for a, b in absent],
-        "izmirMah": {api_of[k]["key"]: v for k, v in mpop.items() if k[0] == "izmir"},
     })
-
-    files = defaultdict(lambda: defaultdict(list))
-    n = hit = skip = 0
-    for pl, dname, name, la, lo, elev, slope, rel, coast, gj in con.execute(
-            "select n.province_plate,d.name,n.name,n.lat,n.lon,n.elev_m,n.slope_pct,n.rel_elev_m,n.coast_km,n.geojson "
-            "from neighborhoods n join districts d on d.id=n.district_id where n.geojson is not null and n.province_plate<>35"):
-        pk, dk = plate[pl], norm(dname)
-        if pk == dk or dk.endswith("merkez"):
-            dk = dk if (pk, dk) in by else "merkez"
-        d = api_of.get((pk, dk))
-        g = encode(json.loads(gj)) if d else None
-        if not g:
-            skip += 1
-            continue
-        rec = {"n": name, "c": [round(la, 5), round(lo, 5)], "g": g}
-        p = mpop.get((pk, dk), {}).get(norm_mah(name))
-        if p:
-            rec["p"] = p
-            hit += 1
-        files[pk][d["key"]].append(rec)
-        n += 1
-    for pk, v in files.items():
-        dump(DATA / "mahalle" / f"{pk}.json", {"src": "OpenStreetMap (ODbL) + TÜİK ADNKS 2025", "q": 1e5, "d": v})
-    print(f"Mahalle: {n} yazıldı, {hit} tanesinin nüfusu TÜİK'ten, {skip} atlandı, {len(files)} il")
 
     pts = [[d["id"], round(d["repLat"], 3), round(d["repLon"], 3)] for d in dists]
     for m in re.finditer(r'^\s*\[(\d+),\s*"[^"]+",\s*([\d.]+),\s*([\d.]+),', regions, re.M):

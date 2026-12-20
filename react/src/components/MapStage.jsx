@@ -4,7 +4,7 @@ import * as E from "../engine/engine.js";
 import { LOC, L, kind } from "../core/i18n.js";
 import * as S from "../services/services.js";
 import { st, useStore, bump, isPhone, showToast } from "../state/store.js";
-import { COUNTRIES, PROVINCES, GLOBAL_REGIONS, DISTRICTS_BY_REGION, MAHALLE_BY_DIST, REPLAY, izmirMahNames } from "../core/places.js";
+import { COUNTRIES, PROVINCES, GLOBAL_REGIONS, DISTRICTS_BY_REGION, REPLAY } from "../core/places.js";
 import { hourLabel, layerTitle } from "../core/layers.js";
 import { goToHit, locateMe, toggleSidebar, exitReplay, selectCountry, goHome } from "../core/actions.js";
 import { focusSelected, zoomBy } from "../map/controller.js";
@@ -23,8 +23,6 @@ function localHits(raw) {
   add(PROVINCES, p => has(p.name), p => ({ kind: "prov", label: p.name, sub: `Türkiye · ${kind("İl")} · ${L("Plaka", "Plate")} ${String(p.plaka).padStart(2, "0")}`, ent: p }), 6);
   add([...DISTRICTS_BY_REGION.values()].flat(), d => has(d.name), d => ({ kind: "dist", label: d.name, sub: `${d.provName} · ${kind("İlçe")}`, ent: d }), 6);
   add(GLOBAL_REGIONS, r => has(r.name) || has(r.osmName), r => ({ kind: "prov", label: r.name, sub: `${r.countryName} · ${kind("İl / Eyalet")}`, ent: r }), 4);
-  add([...MAHALLE_BY_DIST.values()].flat(), m => has(m.name), m => ({ kind: "mah", label: m.name, sub: `${m.distName}, ${m.provName} · ${L("Mahalle", "Neighbourhood")}`, ent: m }), 4);
-  add(Object.entries(izmirMahNames()).flatMap(([dName, a]) => a.map(label => ({ dName, label }))), m => has(m.label), m => ({ kind: "iz_mah", label: m.label, sub: `${m.dName}, İzmir · ${L("Mahalle", "Neighbourhood")}`, dName: m.dName }), 4);
   // Adı aramayla başlayanlar öne
   return hits.sort((a, b) => E.normName(b.label).startsWith(q) - E.normName(a.label).startsWith(q));
 }
@@ -55,7 +53,7 @@ function SearchBar() {
     <div className="search-float" role="search" ref={box}>
       <div className="search-pill">
         <Icon.search />
-        <input type="text" autoComplete="off" placeholder={L("İlçe, mahalle, şehir veya adres ara…", "Search district, neighbourhood, city or address…")} aria-label={L("Konum ara", "Search a place")} value={text}
+        <input type="text" autoComplete="off" placeholder={L("İlçe, şehir veya adres ara…", "Search district, city or address…")} aria-label={L("Konum ara", "Search a place")} value={text}
           onChange={e => { setText(e.target.value); setRemote(null); setOpen(true); }}
           onKeyDown={e => { if (e.key === "Enter") items[0] ? go(items[0]) : far(); if (e.key === "Escape") setOpen(false); }} />
         <button type="button" className="gps-btn" title={L("GPS ile mevcut konumuma git", "Go to my GPS location")} onClick={locateMe}><Icon.gps /><span>{L("Konumum", "My location")}</span></button>
@@ -89,20 +87,30 @@ const SCALES = {
 };
 const Arrow = ({ c, children = "➜" }) => <span className="leg-arrow" style={{ color: c }}>{children}</span>;
 
+// Haritaya yazılan sayıların ne olduğu
+const numbers = () => {
+  const peak = st.hourIdx < 0, warn = t => L(`uyarı veren yerlerde ${t[0]}`, `in places with a warning, ${t[1]}`);
+  return {
+    heat: peak ? L(`${E.HOURS} saatin en yüksek hava sıcaklığı, °C`, `highest air temperature in ${E.HOURS} hours, °C`) : L("o saatin hava sıcaklığı, °C", "air temperature at that hour, °C"),
+    flood: warn(["yağış miktarı", "rainfall"]), wind: warn(["rüzgâr hamlesi", "wind gust"]), frost: warn([peak ? "en düşük sıcaklık, °C" : "sıcaklık, °C", peak ? "lowest temperature, °C" : "temperature, °C"]),
+    aq: warn(["24 saatlik ortalama PM2.5, µg/m³", "24-hour average PM2.5, µg/m³"])
+  }[st.layer];
+};
+
 function Legend() {
   const scale = SCALES[st.layer];
   const items = scale || [...E.RISK_CLASSES.map((c, i) => [c.c, c.n, `${c.t}${E.RISK_CLASSES[i + 1] ? `–${E.RISK_CLASSES[i + 1].t}` : "+"}`]), [E.MISSING_COLOR, L("Veri yok", "No data")]];
-  const wind = st.opts.wind && (st.expert || st.layer === "wind"), flow = st.opts.flow && st.scope === "district";
+  const what = numbers(), wind = st.opts.wind && st.layer !== "heat" && (st.expert || st.layer === "wind");
   const front = st.opts.front && st.scope !== "world" && ["flood", "rain"].includes(st.layer);
   return (
     <div className="map-legend">
       <div className="leg-title"><span>{layerTitle()}</span><span className="mono" style={{ color: "var(--muted)", fontWeight: 600 }}>{scale && st.layer !== "rain" ? "" : hourLabel()}</span></div>
       <div className="leg-items">{items.map(([c, n, rng]) => <span className="leg-it" key={n}><span className="sw" style={{ background: c }} />{n}{rng && <span className="leg-rng">&nbsp;{rng}</span>}</span>)}</div>
-      {(wind || flow || front) && <div className="leg-sub">
+      {(what || wind || front) && <div className="leg-sub">
+        {what && <div><strong>{L("Haritadaki sayılar:", "Numbers on the map:")}</strong> {what}</div>}
         {wind && <div><Arrow c="#0284c7">➤</Arrow><strong>{L("Rüzgâr yön okları:", "Wind arrows:")}</strong> {L("Ok, en kuvvetli hamlenin estiği yönü gösterir", "arrows show where the strongest gust blows to")}
           {[["#0284c7", "<50"], ["#d97706", "50–70"], ["#ea580c", "70–90"], ["#dc2626", L("90+ km/sa", "90+ km/h")]].map(([c, n]) => <span key={n}> · <span style={{ whiteSpace: "nowrap" }}><span style={{ color: c }}>●</span> {n}</span></span>)}</div>}
         {front && <div><Arrow c="#7c3aed" /><strong>{L("Yağış cephesi:", "Rain front:")}</strong> {L("Yağış kütlesinin tahmini ilerleme yönü", "forecast movement of the rain")}</div>}
-        {flow && <div><Arrow c="#1d4ed8" /><strong>{L("D8 su akış yönü:", "D8 water flow:")}</strong> {L("Mahalleler arası yüzey akışı", "surface flow between neighbourhoods")}</div>}
       </div>}
     </div>
   );

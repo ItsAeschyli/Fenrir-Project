@@ -1,7 +1,8 @@
 // Bölgeleri 256×256 tuval karolarına boyar ve bir noktadaki bölgeyi bulur.
 import * as S from "../services/services.js";
 import { st, isDarkTheme } from "../state/store.js";
-import { MAHALLE_BY_DIST, DISTRICTS_BY_REGION, PROV_BY_KEY, WORLD_SPATIAL_IDX, getDistrictSpatialIndex, trDistrictAt } from "../core/places.js";
+import { DISTRICTS_BY_REGION, PROV_BY_KEY, WORLD_SPATIAL_IDX, getDistrictSpatialIndex, trDistrictAt, countryEntity } from "../core/places.js";
+import { fitZoom } from "./controller.js";
 import { evalVersion } from "../core/evaluate.js";
 import { layerMetric } from "../core/layers.js";
 
@@ -22,12 +23,6 @@ function metricColor(ent) {
 
 export function getEntitiesForTile(minLon, minLat, maxLon, maxLat, zoom) {
   const hitsTR = maxLon >= 25.5 && minLon <= 45.0 && maxLat >= 35.5 && minLat <= 42.5;
-  if (st.scope === "district" && st.activeProv && st.activeDist) {
-    const iso = st.activeCountry ? st.activeCountry.iso2 : "TR";
-    const mahs = MAHALLE_BY_DIST.get(`${iso}|${st.activeProv.key}|${st.activeDist.key}`) || [];
-    return mahs.filter(m => m.bbox && m.bbox[2] >= minLon && m.bbox[0] <= maxLon && m.bbox[3] >= minLat && m.bbox[1] <= maxLat).map(ent => ({ ent, dim: false, outlineOnly: false }));
-  }
-
   const baseCands = WORLD_SPATIAL_IDX ? WORLD_SPATIAL_IDX.queryBbox(minLon, minLat, maxLon, maxLat) : [];
   const trDistrictLod = (zoom >= (st.scope === "country" && st.activeCountry?.iso2 === "TR" ? 4 : 6) && hitsTR) || (st.scope === "province" && st.activeCountry && st.activeCountry.iso2 === "TR");
   const nonTrDistrictLod = (st.scope === "province" && st.activeProv && st.activeCountry && st.activeCountry.iso2 !== "TR");
@@ -233,7 +228,7 @@ export function renderTileCanvas(canvas, coord, zoom) {
       if (drawBorders) {
         ctx.globalAlpha = dim ? 0.25 : 0.75;
         ctx.strokeStyle = borderCol;
-        ctx.lineWidth = ent.level === "district" ? 1.15 : ent.level === "mahalle" ? 0.8 : 0.85;
+        ctx.lineWidth = ent.level === "district" ? 1.15 : 0.85;
         ctx.stroke();
       }
     }
@@ -241,47 +236,30 @@ export function renderTileCanvas(canvas, coord, zoom) {
 
   if (usePath2D) {
     if (pDim) { ctx.globalAlpha = 0.25; ctx.strokeStyle = borderCol; ctx.lineWidth = 0.85; ctx.stroke(pDim); }
-    if (pNorm) { ctx.globalAlpha = 0.75; ctx.strokeStyle = borderCol; ctx.lineWidth = st.scope === "district" ? 0.8 : 0.85; ctx.stroke(pNorm); }
+    if (pNorm) { ctx.globalAlpha = 0.75; ctx.strokeStyle = borderCol; ctx.lineWidth = 0.85; ctx.stroke(pNorm); }
     if (pDist) { ctx.globalAlpha = 0.75; ctx.strokeStyle = borderCol; ctx.lineWidth = 1.15; ctx.stroke(pDist); }
     if (pOutline) { ctx.globalAlpha = 0.85; ctx.strokeStyle = provOutlineCol; ctx.lineWidth = 1.5; ctx.stroke(pOutline); }
   }
   ctx.globalAlpha = 1;
 }
 
+// Uzaklığa göre seçim: uzaktan ülke, ortadan il/eyalet, yakından ilçe. Açıkça açılan ülkenin illeri ve ilin ilçeleri, ekrana sığdığı yakınlıkta da seçilir
+const COUNTRY_BELOW = 3, DISTRICT_FROM = 8;
+const pickCountry = (iso, zoom) => zoom < COUNTRY_BELOW && !(st.openArea === `ctry:${iso}` && zoom >= fitZoom(countryEntity(iso))) ? countryEntity(iso) : null;
+const pickDistrict = (prov, zoom) => zoom >= DISTRICT_FROM || (st.openArea === prov.id && zoom >= fitZoom(prov));
+
 export function findEntityAtLatLng(lat, lon, zoom = 3) {
-  if (st.scope === "district" && st.activeProv && st.activeDist) {
-    const iso = st.activeCountry ? st.activeCountry.iso2 : "TR";
-    const mahs = MAHALLE_BY_DIST.get(`${iso}|${st.activeProv.key}|${st.activeDist.key}`) || [];
-    for (let i = 0; i < mahs.length; i++) {
-      const m = mahs[i];
-      const bb = m.bbox;
-      if (bb && lon >= bb[0] && lon <= bb[2] && lat >= bb[1] && lat <= bb[3]) {
-        if (m.feature && S.pointInGeometry(lon, lat, m.feature.geometry)) return m;
-      }
-    }
-  }
-
-  // Türkiye'de önce ilçe bulunur; uzak görünümde onun ili seçilir
   const dist = trDistrictAt(lon, lat);
-  if (dist) return zoom >= 7 || (st.scope === "province" && st.activeCountry?.iso2 === "TR") ? dist : PROV_BY_KEY.get(dist.provKey);
-
-  if (st.scope === "province" && st.activeProv && st.activeCountry && st.activeCountry.iso2 !== "TR") {
-    const rKey = `${st.activeCountry.iso2}|${st.activeProv.key}`;
-    const dists = DISTRICTS_BY_REGION.get(rKey);
-    if (dists && dists.length) {
-      const dIdx = getDistrictSpatialIndex(rKey, dists);
-      const dCands = dIdx ? dIdx.queryPoint(lon, lat) : dists;
-      for (let j = 0; j < dCands.length; j++) {
-        const d = dCands[j];
-        if (d.feature && S.pointInGeometry(lon, lat, d.feature.geometry)) return d;
-      }
-    }
+  if (dist) {
+    const prov = PROV_BY_KEY.get(dist.provKey);
+    return pickCountry("TR", zoom) || (pickDistrict(prov, zoom) ? dist : prov);
   }
-
-  const wCands = WORLD_SPATIAL_IDX ? WORLD_SPATIAL_IDX.queryPoint(lon, lat) : [];
-  for (let i = 0; i < wCands.length; i++) {
-    const ent = wCands[i];
-    if (ent.feature && S.pointInGeometry(lon, lat, ent.feature.geometry)) return ent;
-  }
-  return null;
+  const reg = (WORLD_SPATIAL_IDX ? WORLD_SPATIAL_IDX.queryPoint(lon, lat) : []).find(e => e.feature && S.pointInGeometry(lon, lat, e.feature.geometry));
+  if (!reg) return null;
+  const country = pickCountry(reg.countryIso, zoom);
+  if (country) return country;
+  const rKey = `${reg.countryIso}|${reg.key}`, dists = reg.isTurkey ? null : DISTRICTS_BY_REGION.get(rKey);
+  if (!dists?.length || st.activeProv?.id !== reg.id || !pickDistrict(reg, zoom)) return reg;
+  const idx = getDistrictSpatialIndex(rKey, dists);
+  return (idx ? idx.queryPoint(lon, lat) : dists).find(d => d.feature && S.pointInGeometry(lon, lat, d.feature.geometry)) || reg;
 }

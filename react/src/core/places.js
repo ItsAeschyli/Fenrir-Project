@@ -1,4 +1,4 @@
-// Ülke, il, ilçe ve mahalle kayıtları. "let" değişkenleri yalnız bu modül değiştirir; diğerleri set... işlevlerini kullanır.
+// Ülke, il ve ilçe kayıtları. "let" değişkenleri yalnız bu modül değiştirir; diğerleri set... işlevlerini kullanır.
 import * as E from "../engine/engine.js";
 import * as S from "../services/services.js";
 import { EN, L } from "./i18n.js";
@@ -18,7 +18,7 @@ function trCountryName(iso, fallback) {
 
 const GEO = {}; // public/harita/*.json
 export async function loadGeo() {
-  const names = ["tr_il", "tr_ilce", "izmir_ilce", "izmir_mahalle_adlari"];
+  const names = ["tr_il", "tr_ilce", "izmir_ilce"];
   await Promise.all(names.map(readGeo));
 }
 async function readGeo(n) {
@@ -27,12 +27,6 @@ async function readGeo(n) {
   if (!r.ok) throw new Error(`${L("Sınır dosyası okunamadı", "Boundary file could not be read")}: ${n}`);
   GEO[n] = await r.json();
 }
-// İzmir mahalleleri büyük dosyadır; yalnız istenince okunur
-export async function loadIzmirMahalle() {
-  await Promise.all([readGeo("izmir_mahalle"), readGeo("izmir_arazi")]);
-  IZMIR_TERR = GEO.izmir_arazi;
-}
-export const izmirMahNames = () => GEO.izmir_mahalle_adlari || {};
 export const setReplay = v => { REPLAY = v; E.setHours(v ? 48 : 24); };
 export const setBaseData = d => { POPULATION = d.population; CLIMATE = d.climate; BASINS = d.basins; EVENTS = (d.events || []).map(e => EN && e.ad_en ? { ...e, ad: e.ad_en, not: e.not_en } : e); };
 
@@ -44,7 +38,14 @@ export const GLOBAL_WORLD_ENTITIES = [];
 export const PROVINCES = [];
 export const PROV_BY_KEY = new Map();
 export const DISTRICTS_BY_REGION = new Map();
-export const MAHALLE_BY_DIST = new Map();
+// Uzaktan bakınca seçilen ülke: puanı en riskli ilinden ya da bölgesinden gelir
+const COUNTRY_ENTS = new Map();
+export function countryEntity(iso) {
+  const c = COUNTRY_BY_ISO.get(iso);
+  if (!c || !(REGIONS_BY_COUNTRY.get(iso) || []).length) return null;
+  if (!COUNTRY_ENTS.has(iso)) COUNTRY_ENTS.set(iso, { id: `ctry:${iso}`, level: "country", countryIso: iso, isTurkey: iso === "TR", key: iso, name: c.name, lat: c.lat, lon: c.lon, bbox: c.bbox, area: 1, pop: 0, popEst: true, slope: 5, rel: 0, coast: 100 });
+  return COUNTRY_ENTS.get(iso);
+}
 export const FORECAST = { tr: null, world: null };   // data/forecast_*.json
 export let CLIMATE = null;                           // data/iklim_normal.json (MGM il normalleri)
 export let BASINS = null;                            // data/havza.json (ilçe -> yukarı havza)
@@ -60,8 +61,6 @@ export let WORLD_READY = false;
 export const DISTRICT_SPATIAL_MAP = new Map();
 
 export let TR_PROV_GEO = null;
-export let IZMIR_MAH_DECODED = null;
-export let IZMIR_TERR = null;
 
 export function ensureGeomCompBboxes(geom) {
   if (!geom || geom._compBboxes) return;
@@ -414,61 +413,6 @@ export function initWorld() {
 
   WORLD_SPATIAL_IDX = S.buildSpatialIndex(GLOBAL_WORLD_ENTITIES, 4);
   WORLD_READY = true;
-}
-
-export function decodeIzmirMahalleFor(dist) {
-  const cacheKey = "TR|izmir|" + dist.key;
-  if (MAHALLE_BY_DIST.has(cacheKey)) return MAHALLE_BY_DIST.get(cacheKey);
-  if (!IZMIR_MAH_DECODED) {
-    const raw = GEO.izmir_mahalle;
-    const q = raw.q || 100000;
-    IZMIR_MAH_DECODED = raw.f.map((f, k) => {
-      const coords = f.g.map(P => P.map(fl => {
-        const ring = []; let x = fl[0], y = fl[1];
-        ring.push([x / q, y / q]);
-        for (let i = 2; i < fl.length; i += 2) { x += fl[i]; y += fl[i + 1]; ring.push([x / q, y / q]); }
-        ring.push(ring[0]);
-        return ring;
-      }));
-      const geom = { type: "MultiPolygon", coordinates: coords };
-      ensureGeomCompBboxes(geom);
-      const gm = S.geomMetrics(geom);
-      const t = IZMIR_TERR && IZMIR_TERR.m ? IZMIR_TERR.m[f.id] : null;
-      return {
-        k, osmId: f.id, name: f.n, distIdx: f.i,
-        lat: f.p ? f.p[1] : gm.lat, lon: f.p ? f.p[0] : gm.lon,
-        area: gm.area, bbox: gm.bbox, coast: f.c ?? 5, nb: f.nb || [],
-        elev: t ? Math.round(t[0]) : dist.elev,
-        slope: t ? t[1] : dist.slope,
-        rel: t ? t[2] : 0,
-        feature: { type: "Feature", properties: { name: f.n }, geometry: geom }
-      };
-    });
-  }
-  const items = IZMIR_MAH_DECODED.filter(m => m.distIdx === dist.seedIdx);
-  const localIdx = new Map(items.map((m, i) => [m.k, i]));
-  const d8 = E.buildD8Flow(items, m => m.elev, m => m.nb.map(g => localIdx.get(g)).filter(x => x != null));
-  const estPopPerKm2 = (dist.pop || 50000) / Math.max(1, dist.area || 50);
-  const mahPop = (POPULATION && POPULATION.izmirMah && POPULATION.izmirMah[dist.key]) || {};
-  const list = items.map((m, i) => ({
-    parentId: dist.id,
-    id: `mah:izmir:${dist.key}:${E.normMah(m.name)}_${i}`,
-    level: "mahalle",
-    countryIso: "TR", countryName: "Türkiye", isTurkey: true,
-    provKey: "izmir", provName: "İzmir",
-    distKey: dist.key, distName: dist.name,
-    key: E.normMah(m.name),
-    name: m.name,
-    lat: m.lat, lon: m.lon, area: m.area,
-    pop: mahPop[E.normMah(m.name)] || Math.max(120, Math.round(estPopPerKm2 * m.area)), popEst: !mahPop[E.normMah(m.name)],
-    p65: dist.p65, p04: dist.p04, hh: dist.hh, sege: dist.sege,
-    elev: m.elev, slope: m.slope, rel: m.rel, coast: m.coast,
-    basin: dist.basin, acc: d8.acc[i] || 1, downIdx: d8.down[i],
-    bbox: m.bbox, feature: m.feature,
-    vSrc: L("Yaş/hane/SEGE ilçe değeri", "Age/household/SEGE district value")
-  }));
-  MAHALLE_BY_DIST.set(cacheKey, list);
-  return list;
 }
 
 export function buildDistrictEntitiesFromFC(country, prov, fc) {

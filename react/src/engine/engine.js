@@ -39,7 +39,6 @@ const normName = s => String(s || "")
 
 const PROV_ALIAS = { afyon: "afyonkarahisar", icel: "mersin", hakkari: "hakkari", kahramanmaras: "kahramanmaras", sanliurfa: "sanliurfa" };
 const normProv = s => { const k = normName(s).replace(/ili$|il$|province$/, ""); return PROV_ALIAS[k] || k; };
-const normMah = s => normName(s).replace(/(mahallesi|mahalle|mah|koyu|koy)$/, "");
 
 const HAZARDS = [
   { k: "flood", n: L("Yağış & Sel Riski", "Rain & flood risk"), short: L("Sel", "Flood") },
@@ -565,23 +564,20 @@ function describeHazard(ev, hz) {
   return stormName(wx.wc);
 }
 
-// --- 8. D8 Komşuluk Akış Ağı (Mahalle veya Poligon Ağı İçin) ---
-function buildD8Flow(items, getElev, getNeighbors) {
-  const n = items.length;
-  const e = items.map(getElev);
-  const down = new Int32Array(n).fill(-1);
-  for (let i = 0; i < n; i++) {
-    if (e[i] == null) continue;
-    let best = -1, be = e[i];
-    for (const j of (getNeighbors(items[i], i) || [])) {
-      if (j >= 0 && j < n && e[j] != null && e[j] < be) { be = e[j]; best = j; }
-    }
-    down[i] = best;
+// Uyarının haritaya yazılan kısa ölçüsü; describeHazard ile aynı değeri kullanır
+function hazardValue(ev, hz, temp) {
+  const wx = ev.wx || {}, r = v => Math.round(v) || 0;
+  if (hz === "flood") {
+    const m = ev.flood && (ev.flood.now || ev.flood.mx);
+    if (!m) return "";
+    if (m.urban && m.r12 < 51) return `${r(ev.flood.now ? m.p : ev.flood.pk.p)} ${L("mm/sa", "mm/h")}`;
+    return `${r(m.r24 > 2 * m.r12 && m.r24 >= 10 ? m.r24 : m.r12)} mm`;
   }
-  const order = items.map((_, i) => i).filter(i => e[i] != null).sort((a, b) => e[b] - e[a]);
-  const acc = new Float64Array(n).fill(1);
-  for (const i of order) { if (down[i] >= 0) acc[down[i]] += acc[i]; }
-  return { down, acc, order, e };
+  if (hz === "heat") return temp == null ? "" : `${r(temp)}°`;
+  if (hz === "wind") return wx.gust == null ? "" : `${r(wx.gust)} ${L("km/sa", "km/h")}`;
+  if (hz === "frost") return wx.tmin == null ? "" : `${r(wx.tmin)}°`;
+  if (hz === "aq") return wx.pm25 == null ? "" : `${r(wx.pm25)} µg`;
+  return L("Yıldırım", "Lightning");
 }
 
 // --- 9. Yağış Cephesi Hareketi (En Küçük Kareler Düzlemi) ---
@@ -621,11 +617,11 @@ function frontMotion(points) {
 }
 
 export {
-  clamp, nrm, normName, normProv, normMah,
+  clamp, nrm, normName, normProv,
   HAZARDS, RISK_CLASSES, MISSING_COLOR, MISSING_CLASS, riskClass, riskLevel4, shown, DEFAULT_CFG,
   AGE_FACTORS, FLOOD_FLAGS, HEAT_FLAGS,
   exposureE, imperviousness, vulnerabilityV, computeTWI,
   cnFor, scsQ, detectAMC, computeFloodSeries, heatIndexC, computeHeat,
-  evaluateEntity, combine, interp, SCALE, personalMultiplier, personalRisk, buildActions, describeHazard,
-  buildD8Flow, frontMotion, whyHazard, rainClass, gustName
+  evaluateEntity, combine, interp, SCALE, personalMultiplier, personalRisk, buildActions, describeHazard, hazardValue,
+  frontMotion, whyHazard, rainClass, gustName
 };

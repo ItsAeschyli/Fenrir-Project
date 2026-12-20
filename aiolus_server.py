@@ -36,7 +36,7 @@ DETAIL_TTL = 20 * 60
 FX_TTL = 3600
 STATIC_OK = re.compile(
     r"^/(|index\.html|simge\.svg|assets/[\w-]+\.(js|css|png)|harita/[a-z_]+\.json"
-    r"|data/(tr_population|forecast_tr|forecast_world|iklim_normal|havza|olaylar|yil_ornek)\.json|data/olay/[0-9a-z-]+\.json|data/mahalle/[a-z]+\.json)$")
+    r"|data/(tr_population|forecast_tr|forecast_world|iklim_normal|havza|olaylar|yil_ornek)\.json|data/olay/[0-9a-z-]+\.json)$")
 SITE = ROOT_DIR / "react" / "dist"  # derlenmiş arayüz
 
 MGM = "https://servis.mgm.gov.tr/web/"

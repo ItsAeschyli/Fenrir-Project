@@ -53,7 +53,7 @@ export const srv = s => !EN || !s ? s : s.split(" · ").map(x => SERVER[x] || x.
 
 // Ülke kayıtlarındaki bölge türleri
 const KIND = {
-  "Mahalle": "Neighbourhood", "İl": "Province", "İlçe": "District", "Eyalet": "State", "İl / Eyalet": "Province / State", "İlçe / Alt Bölge": "District / Subregion", "Bölge": "Region", "Vilayet": "Governorate", "Valilik": "Governorate", "Voyvodalık": "Voivodeship", "Emirlik": "Emirate",
+  "İl": "Province", "İlçe": "District", "Eyalet": "State", "İl / Eyalet": "Province / State", "İlçe / Alt Bölge": "District / Subregion", "Bölge": "Region", "Vilayet": "Governorate", "Valilik": "Governorate", "Voyvodalık": "Voivodeship", "Emirlik": "Emirate",
   "Özerk Bölge": "Autonomous region", "Ülke": "Country", "Şehir": "City", "Belediye": "Municipality", "Alt İlçe": "Subdistrict", "Alt Bölge": "Subregion"
 };
 export const kind = s => EN ? [...new Set(s.split(" / ").map(w => KIND[w] || w))].join(" / ") : s;

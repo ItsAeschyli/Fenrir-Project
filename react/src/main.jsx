@@ -1,3 +1,4 @@
+import { flyTo, getZoom } from "./map/controller.js";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
@@ -13,4 +14,4 @@ document.title = L("Aiolus: 24 saatlik yerel ve kişisel hava riski", "Aiolus: 2
 createRoot(document.getElementById("root")).render(<StrictMode><App /></StrictMode>);
 
 // Testler ve konsoldan inceleme için modelin işlevleri
-window.AiolusTest = { evalOf, TR_DISTRICTS, PROV_BY_KEY, DISTRICTS_BY_REGION, validateEvents, validateYear, st };
+window.AiolusTest = { evalOf, TR_DISTRICTS, PROV_BY_KEY, DISTRICTS_BY_REGION, validateEvents, validateYear, st, flyTo, getZoom };

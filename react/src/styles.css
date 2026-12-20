@@ -175,12 +175,9 @@ html, body {
 }
 .brand-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .brand-logo {
-  width: 32px; height: 32px; border-radius: 9px;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
-  color: var(--primary-ink);
-  display: grid; place-items: center; flex: none;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.16);
+  width: 52px; color: var(--ink); flex: none;
 }
+.brand-logo svg { display: block; width: 100%; height: auto; }
 .brand-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.1; }
 .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -507,6 +504,9 @@ table.tbl .r { text-align: right; }
   font: 700 11px/1 "Plus Jakarta Sans", system-ui, sans-serif; color: #1e293b;
   text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
 }
+.map-label.temp span { text-align: center; line-height: 1.15; color: #0f172a; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
+.map-label.temp b { display: block; font-size: 13px; font-weight: 800; }
+.map-label.temp b.on { width: max-content; margin: 1px auto 0; padding: 1px 5px; border-radius: 6px; font-size: 12px; text-shadow: none; box-shadow: 0 0 0 1px rgba(255,255,255,.85), 0 1px 3px rgba(0,0,0,.4); }
 .map-label.dark span { color: #f1f5f9; text-shadow: 0 0 3px #0b131e, 0 0 3px #0b131e, 0 0 3px #0b131e; }
 [data-theme="storm-night"] .base-road,
 [data-theme="radar-ops"] .base-road,
@@ -686,7 +686,6 @@ table.tbl .r { text-align: right; }
   transition: max-height 0.22s ease;
   box-shadow: 0 -8px 26px rgba(0,0,0,0.12);
 }
-.loc-drawer.expanded { max-height: 72dvh; }
 .loc-drawer.closed { display: none; }
 
 .drawer-head {
@@ -988,7 +987,7 @@ table.tbl .r { text-align: right; }
   .map-legend .leg-rng, .map-legend .leg-sub { display: none; }
 
   /* Çekilen panel */
-  .loc-drawer, .loc-drawer.expanded {
+  .loc-drawer {
     position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet-h, 50%); max-height: none; overflow: hidden;
     border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .16); transition: height .28s cubic-bezier(.2, .8, .2, 1);
   }
@@ -1002,7 +1001,7 @@ table.tbl .r { text-align: right; }
   .drawer-acts { padding: 0 16px 12px; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .drawer-acts .btn { flex: none; }
   .drawer-acts .btn.primary { order: -1; }
-  .drawer-acts .btn-all, .drawer-acts .btn-expand, .drawer-acts .btn-print { display: none; }
+  .drawer-acts .btn-all, .drawer-acts .btn-print { display: none; }
   .drawer-body { padding: 14px 16px 24px; overscroll-behavior: contain; min-height: 0; }
   .drawer-grid, .drawer-tech .drawer-grid, .sum-grid { grid-template-columns: 1fr; }
   .sum-grid { gap: 20px; }
@@ -1019,7 +1018,7 @@ table.tbl .r { text-align: right; }
 @media screen and (max-height: 500px) and (min-width: 560px) {
   :root { --nav-h: calc(46px + env(safe-area-inset-bottom)); }
   .bottom-nav button { flex-direction: row; gap: 7px; font-size: 13px; }
-  .loc-drawer, .loc-drawer.expanded { right: auto; width: min(400px, 48vw); }
+  .loc-drawer { right: auto; width: min(400px, 48vw); }
   .search-float { left: auto; width: min(380px, 46vw); }
   .map-chips { left: auto; width: min(400px, 48vw); }
   .workspace .map-ctl-group + .map-ctl-group { display: flex !important; }
@@ -1044,7 +1043,7 @@ table.tbl .r { text-align: right; }
   }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sidebar, .map-stage, .bottom-nav, .drawer-grip, .drawer-acts, .drawer-close, .loc-drawer .link-btn.profile-link { display: none !important; }
-  html, body, #root, .app-shell, .workspace, .loc-drawer, .loc-drawer.closed, .loc-drawer.expanded, .drawer-body {
+  html, body, #root, .app-shell, .workspace, .loc-drawer, .loc-drawer.closed, .drawer-body {
     display: block; position: static; width: auto; height: auto; min-height: 0; max-height: none; overflow: visible; background: #fff; box-shadow: none; border: 0;
   }
   .print-only { display: block; font-size: 11px; color: var(--muted); padding-bottom: 8px; }
@@ -1061,7 +1060,7 @@ table.tbl .r { text-align: right; }
 
 #root { height: 100%; }
 .boot { height: 100vh; display: grid; place-items: center; text-align: center; }
-.boot .brand-logo { margin: 0 auto 10px; }
+.boot .brand-logo { width: 130px; margin: 0 auto 12px; }
 .boot p { color: var(--muted); margin: 6px 0 0; }
 .tbl tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .search-pill > svg { color: var(--muted); flex: none; }

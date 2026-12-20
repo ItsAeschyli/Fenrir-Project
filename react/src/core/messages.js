@@ -1,9 +1,9 @@
 // Paylaşım ve bildirim metinleri, izlenen yerlerin uyarıları.
 import * as E from "../engine/engine.js";
-import { EN, L, low, clock } from "./i18n.js";
+import { EN, L, low } from "./i18n.js";
 import { st, bump, showToast, saveWatch } from "../state/store.js";
 import { REPLAY } from "./places.js";
-import { evalOf, nowSec, srcOf, overIn, currentHazard, personalBest, activeEntities, ALARM } from "./evaluate.js";
+import { evalOf, srcOf, partWord, overIn, currentHazard, personalBest } from "./evaluate.js";
 import { hazardName, hourLabel } from "./layers.js";
 
 export const PLAIN = { age: "18-64", floodF: [], heatF: [] };
@@ -17,7 +17,7 @@ export function messageFor(ent, ch, prof = st.profile) {
   const acts = E.buildActions(hz, pr.lv, prof, !!ent.isTurkey, oneHour), worst = ev.at && ev.at[hz], ov = overIn(ev, hz);
   const tag = REPLAY ? `[${L("GEÇMİŞ OLAY", "PAST EVENT")} ${REPLAY.ev.gun}] ` : "";
   const why = E.describeHazard(srcOf(ev, hz), hz), where = ent.level === "district" && ent.provName ? `${ent.name}, ${ent.provName}`
-    : worst ? L(`${ent.name} (en riskli ilçe ${worst.name}; uyarı olan ilçe ${ov.n}/${ov.of})`, `${ent.name} (riskiest district ${worst.name}; districts with a warning ${ov.n}/${ov.of})`) : ent.name;
+    : worst ? L(`${ent.name} (en riskli ${partWord(ent)[0]} ${worst.name}; uyarı olan ${partWord(ent)[0]} ${ov.n}/${ov.of})`, `${ent.name} (riskiest ${partWord(ent)[0]} ${worst.name}; ${partWord(ent)[1]} with a warning ${ov.n}/${ov.of})`) : ent.name;
   if (EN) {
     const risk = `${low(lbl)} risk is ${low(pr.cls.n)}`, when = oneHour ? `at ${hourLabel()}` : `in the next ${E.HOURS} hours`;
     if (ch === "push") return `${tag}${where}: ${risk} (${num}). ${acts[0]}`;
@@ -30,20 +30,6 @@ export function messageFor(ent, ch, prof = st.profile) {
 }
 export const waLink = msg => "https://wa.me/?text=" + encodeURIComponent(msg);
 export const smsLink = msg => "sms:?body=" + encodeURIComponent(msg);
-
-// Kurumlar için: etkin kapsamda puanı 40+ olan ilk 20 yer
-export function bulkMessage() {
-  const highs = activeEntities().map(ent => {
-    const ev = evalOf(ent), hz = currentHazard(ev, PLAIN); // kullanıcının sağlık bilgisi kurum metnini etkilemez
-    return { ent, ev, hz, r: ev.missing ? null : ev.R[hz] };
-  }).filter(x => x.r != null && x.r >= ALARM).sort((a, b) => b.r - a.r);
-  if (!highs.length) return L("Bu görünümde puanı 40 ve üzeri olan yer yok.", "No place in this view scores 40 or above.");
-  const h0 = Math.floor(nowSec() / 3600) * 3600;
-  const span = st.hourIdx >= 0 ? hourLabel() : `${clock(h0)} – ${clock(h0 + E.HOURS * 3600)}`; // metin tek başına okunur: hangi saatler için olduğu yazmalı
-  return `=== ${L("AIOLUS TOPLU UYARI TASLAĞI", "AIOLUS BULK WARNING DRAFT")}${REPLAY ? ` · ${L("GEÇMİŞ OLAY", "PAST EVENT")} (${REPLAY.ev.gun})` : ""} · ${span} (${highs.length} ${L("yer", "places")}${highs.length > 20 ? L(", ilk 20'si", ", first 20") : ""}) ===\n` +
-    highs.slice(0, 20).map(x => `[${E.riskClass(x.r).n.toUpperCase()}] ${x.ent.name}${x.ev.at && x.ev.at[x.hz] ? ` (${L("en riskli ilçe", "riskiest district")} ${x.ev.at[x.hz].name}; ${L("uyarı olan ilçe", "districts with a warning")} ${overIn(x.ev, x.hz).n}/${overIn(x.ev, x.hz).of})` : ""}: ${hazardName(x.hz)} ${L("riski", "risk")} ${E.shown(x.r)}. ${E.describeHazard(srcOf(x.ev, x.hz), x.hz)}. ${E.buildActions(x.hz, E.riskLevel4(x.r), {}, !!x.ent.isTurkey, st.hourIdx >= 0)[0]}${x.ent.isTurkey ? L(" Acil: 112", " Emergency: 112") : ""}`).join("\n") +
-    L("\n\nModel tahminidir; yayımlamadan önce resmî uyarılarla karşılaştırın.", "\n\nModel forecast; compare with official warnings before publishing.");
-}
 
 // ---------- İzleme ----------
 export const isWatched = id => st.watch.list.some(x => x.id === id);

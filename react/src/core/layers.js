@@ -60,7 +60,7 @@ export function layerMetric(ent) {
       return { v: v * 100, txt: fmt2(v), color: ramp(["#f3ebf8", "#c4a3de", "#7e4fb3", "#4c1d95"], v), missing: false, unit: "" };
     }
     case "density": {
-      if (ev.entity.popEst && ev.entity.level !== "mahalle") return { v: null, txt: L("Veri yok", "No data"), color: E.MISSING_COLOR, missing: true, unit: "" };
+      if (ev.entity.popEst) return { v: null, txt: L("Veri yok", "No data"), color: E.MISSING_COLOR, missing: true, unit: "" };
       const d = (ev.entity.pop || 1000) / Math.max(0.1, ev.entity.area || 10);
       return { v: d, txt: fmt(d) + "/km²", color: ramp(["#e8f2ee", "#8bc4c1", "#2b8091", "#0c3c54"], E.nrm(Math.log10(Math.max(10, d)), 1, 4.4)), missing: false, unit: "" };
     }

@@ -2,15 +2,11 @@
 import * as E from "../engine/engine.js";
 import { L } from "./i18n.js";
 import { st } from "../state/store.js";
-import { FORECAST, CLIMATE, BASINS, GLOBAL_WORLD_ENTITIES, REGIONS_BY_COUNTRY, MAHALLE_BY_DIST, REPLAY, PROVINCES, PROV_BY_KEY, DISTRICTS_BY_REGION, DETAIL_DATA, EVAL_CACHE, CSV_OVERRIDES } from "./places.js";
+import { FORECAST, CLIMATE, BASINS, GLOBAL_WORLD_ENTITIES, REGIONS_BY_COUNTRY, REPLAY, PROVINCES, PROV_BY_KEY, DISTRICTS_BY_REGION, DETAIL_DATA, EVAL_CACHE, CSV_OVERRIDES } from "./places.js";
 
 export function activeEntities() {
   if (st.scope === "world") return GLOBAL_WORLD_ENTITIES;
   const iso = st.activeCountry ? st.activeCountry.iso2 : "TR";
-  if (st.scope === "district" && st.activeProv && st.activeDist) {
-    // Alt sınırlar inene kadar (ya da hiç inmezse) açılan yerin kendisi gösterilir
-    return MAHALLE_BY_DIST.get(`${iso}|${st.activeProv.key}|${st.activeDist.key}`) || [st.activeDist];
-  }
   if (st.scope === "province" && st.activeProv) {
     return DISTRICTS_BY_REGION.get(`${iso}|${st.activeProv.key}`) || [st.activeProv];
   }
@@ -22,7 +18,6 @@ export function activeEntities() {
 
 export function applyCsvOverride(ent) {
   const keys = [
-    ent.level === "mahalle" ? `${ent.provKey}|${ent.distKey}|${ent.key}` : null,
     ent.level === "district" ? `${ent.provKey}|${ent.key}` : null,
     ent.level === "province" && ent.isTurkey ? ent.key : null
   ].filter(Boolean);
@@ -183,6 +178,16 @@ export function windowWx(inp, hr) {
   };
 }
 
+// Yerin kendi noktasındaki hava sıcaklığı (°C): seçili saat ya da önümüzdeki sürenin en yükseği
+export function tempOf(ent, hr = st.hourIdx) {
+  const inp = cellInputs(forecastOf(ent)?.c || {});
+  if (!inp) return null;
+  const a = inp.ni + Math.max(0, hr), b = Math.min(inp.c.n, hr < 0 ? inp.ni + E.HOURS : a + 1);
+  let max = null;
+  for (let i = a; i < b; i++) { const t = inp.at("T", i); if (t != null && (max == null || t > max)) max = t; }
+  return max;
+}
+
 // Seçili katmanın karşılık geldiği tehlike (tavsiye, kişisel risk ve uyarı metni bunu kullanır)
 export function currentHazard(ev, prof = st.profile) {
   if (["flood", "heat", "wind", "frost", "aq"].includes(st.layer)) return st.layer;
@@ -278,24 +283,25 @@ function hourCache(h) {
 }
 // İlde bütün sürenin sonucu ilçelerden gelir; saatlik türetme için il merkezinin kendi sonucu gerekir
 function ownBase(ent) {
-  if (!(ent.isTurkey && ent.level === "province")) return evalOf(ent, -1);
+  if (ent.level !== "country" && !(ent.isTurkey && ent.level === "province")) return evalOf(ent, -1);
   if (!OWN_BASE.has(ent.id)) OWN_BASE.set(ent.id, evalOwn(ent));
   return OWN_BASE.get(ent.id);
 }
 
-// Türkiye'de ilin puanı, en riskli ilçesinin puanıdır (il merkezinin değil)
+// Türkiye'de ilin puanı en riskli ilçesinin, ülkenin puanı en riskli ilinin ya da bölgesinin puanıdır
 export function evalOf(ent, hour = st.hourIdx) {
   const cache = hour < 0 ? EVAL_CACHE : hourCache(hour);
   const hit = cache.get(ent.id);
   if (hit) return hit;
   let res = hour < 0 ? evalOwn(ent) : evalHour(ownBase(ent), hour);
-  if (ent.isTurkey && ent.level === "province") {
-    const parts = (DISTRICTS_BY_REGION.get(`TR|${ent.key}`) || []).map(d => ({ d, ev: evalOf(d, hour) })).filter(x => !x.ev.missing);
+  const list = ent.level === "country" ? REGIONS_BY_COUNTRY.get(ent.countryIso) : ent.isTurkey && ent.level === "province" ? DISTRICTS_BY_REGION.get(`TR|${ent.key}`) : null;
+  if (list) {
+    const parts = list.map(d => ({ d, ev: evalOf(d, hour) })).filter(x => !x.ev.missing);
     if (parts.length) {
       const R = {}, src = {}, at = {};
       for (const { k } of E.HAZARDS) {
         R[k] = null;
-        for (const x of parts) if (x.ev.R[k] != null && (R[k] == null || x.ev.R[k] > R[k])) { R[k] = x.ev.R[k]; src[k] = x.ev; at[k] = x.d; }
+        for (const x of parts) if (x.ev.R[k] != null && (R[k] == null || x.ev.R[k] > R[k])) { R[k] = x.ev.R[k]; src[k] = srcOf(x.ev, k); at[k] = x.d; }
       }
       const top = parts.reduce((a, b) => b.ev.composite > a.ev.composite ? b : a);
       res = Object.assign({}, res, {
@@ -309,6 +315,8 @@ export function evalOf(ent, hour = st.hourIdx) {
   cache.set(ent.id, res);
   return res;
 }
+// Puanı veren alt yerin adı: ilde ilçe, Türkiye'de il, başka ülkede bölge. [yalın, iyelikli, çoğulu]
+export const partWord = ent => ent.level !== "country" ? L(["ilçe", "ilçesi"], ["district", "districts"]) : ent.isTurkey ? L(["il", "ili"], ["province", "provinces"]) : L(["bölge", "bölgesi"], ["region", "regions"]);
 // Tehlikenin hesaplandığı yer (ilde en riskli ilçe)
 export const srcOf = (ev, hz) => ev.src && ev.src[hz] || ev;
 // İlde bu tehlikede uyarı eşiğini geçen ilçe sayısı ve toplam ilçe
@@ -325,7 +333,7 @@ export let evalVersion = 0;
 export function clearEvalCache() { EVAL_CACHE.clear(); HOUR_CACHES.clear(); OWN_BASE.clear(); evalVersion++; }
 // Tek yerin verisi değiştiyse yalnız o yerin (ve ilinin) sonucu silinir
 export function forgetEval(ent) {
-  const ids = [ent.id, ent.isTurkey && ent.provKey ? PROV_BY_KEY.get(ent.provKey)?.id : null];
+  const ids = [ent.id, `ctry:${ent.isTurkey ? "TR" : ent.countryIso}`, ent.isTurkey && ent.provKey ? PROV_BY_KEY.get(ent.provKey)?.id : null];
   for (const id of ids) if (id) { EVAL_CACHE.delete(id); OWN_BASE.delete(id); for (const m of HOUR_CACHES.values()) m.delete(id); }
 }
 
