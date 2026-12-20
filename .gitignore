@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.claude/
+yedek-*/
+data/aiolus.log
+data/quota.json
