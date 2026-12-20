@@ -1,4 +1,5 @@
 // Veri servisleri: tahmin dosyaları, yerel sunucu, sınırlar, rakım, arama ve tarayıcı önbelleği.
+import { L, LANG } from "../core/i18n.js";
 import * as E from "../engine/engine.js";
 const DB_NAME = "aiolus_geo_v3";
 const DB_VER = 1;
@@ -207,7 +208,7 @@ async function queryOverpass(ql) {
     return await Promise.any(OVERPASS_ENDPOINTS.map(ask));
   } catch (e) {
     console.warn("Overpass:", (e.errors || [e]).map(x => x.message).join(" · "));
-    throw new Error("OpenStreetMap sınır sunucusu şu an yanıt vermiyor, birazdan yeniden deneyin");
+    throw new Error(L("OpenStreetMap sınır sunucusu şu an yanıt vermiyor, birazdan yeniden deneyin", "the OpenStreetMap boundary server is not responding, try again shortly"));
   } finally {
     clearTimeout(tid);
     ctrl.abort();
@@ -241,7 +242,7 @@ out geom;`;
     await cacheSet(cacheKey, fc);
     return { fc, fromCache: false };
   }
-  throw new Error(`${prov.name} için ilçe sınırı bulunamadı`);
+  throw new Error(L(`${prov.name} için ilçe sınırı bulunamadı`, `no district boundaries found for ${prov.name}`));
 }
 
 async function fetchDistrictsForRegion(country, region) {
@@ -298,7 +299,7 @@ out geom;`;
     } catch { /* sonraki seviye */ }
   }
 
-  throw new Error(`${region.name} için ilçe sınırı bulunamadı`);
+  throw new Error(L(`${region.name} için ilçe sınırı bulunamadı`, `no district boundaries found for ${region.name}`));
 }
 
 // Yerel mahalle dosyası (data/mahalle/<il>.json): OSM sınırı + TÜİK nüfusu, mahData ile aynı delta kodlaması
@@ -379,7 +380,7 @@ out geom;`;
       return { fc, fromCache: false };
     }
   } catch { /* hata aşağıda fırlatılır */ }
-  throw new Error(`${dist.name} için OSM mahalle sınırı bulunamadı`);
+  throw new Error(L(`${dist.name} için OSM mahalle sınırı bulunamadı`, `no OSM neighbourhood boundaries found for ${dist.name}`));
 }
 
 // --- Genel HTTP JSON Yardımcıları ---
@@ -510,7 +511,7 @@ async function enrichMahalleTopology(provKey, distKey, mahList) {
       elev: e0 != null ? Math.round(e0) : (m.elev ?? 50),
       slope: slCnt ? +(slSum / slCnt).toFixed(1) : (m.slope ?? 5.0),
       rel: slCnt ? +(e0 - nbSum / slCnt).toFixed(1) : 0,
-      terrSrc: e0 != null ? "" : "ilçe değeri",
+      terrSrc: e0 != null ? "" : L("ilçe değeri", "district value"),
       acc: d8.acc[i] || 1,
       downIdx: d8.down[i],
       nb: nbs[i]
@@ -801,7 +802,7 @@ async function fetchLocationDetail(q) {
 
 // Nominatim (OSM) ücretsiz KÜRESEL yer araması
 async function searchNominatim(q) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=7&addressdetails=1&accept-language=tr&q=${encodeURIComponent(q)}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=7&addressdetails=1&accept-language=${LANG},en&q=${encodeURIComponent(q)}`;
   const r = await fetch(url, { headers: { "Accept": "application/json" } });
   if (!r.ok) return [];
   const arr = await r.json();
@@ -817,7 +818,7 @@ async function searchNominatim(q) {
 
 // Nominatim ters coğrafi kodlama (dünyada herhangi bir tıklanan nokta için gerçek yer adı)
 async function reverseNominatim(lat, lon) {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&accept-language=tr&zoom=12`;
+  const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&accept-language=${LANG},en&zoom=12`;
   const r = await fetch(url, { headers: { "Accept": "application/json" } });
   if (!r.ok) return null;
   const j = await r.json();

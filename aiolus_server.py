@@ -129,6 +129,11 @@ def point_forecast(lat: float, lon: float) -> dict:
     wx = collector.fetch_many(collector.WX_URL, [(lat, lon)], collector.wx_params(), reserve=0)[0]
     out = collector.pack_wx(wx)
     out["ts"] = int(time.time())
+    if collector.peak_gust(out) >= collector.GUST_CHECK["tr"]:  # liste ile aynı kural; yoksa tıklanan yerin puanı değişir
+        try:
+            out.update(collector.check_gust(out, collector.fetch_many(collector.WX_URL, [(lat, lon)], collector.gust_params(), reserve=0)[0]))
+        except Exception as exc:
+            log(f"Nokta rüzgâr karşılaştırması yapılamadı: {exc}")
     try:
         out.update(collector.pack_aq(collector.fetch_many(collector.AQ_URL, [(lat, lon)], collector.AQ_PARAMS, reserve=0)[0]))
         out["aqTs"] = out["ts"]
@@ -183,7 +188,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*a, directory=str(SITE), **k)
 
     def translate_path(self, path):
-        self.directory = str(ROOT_DIR if path.startswith("/data/") else SITE)
+        # Harita dosyaları react/public içindedir; derlenmiş klasörde kopyası olmasa da bulunur (paket bu yüzden küçük)
+        self.directory = str(ROOT_DIR if path.startswith("/data/") else ROOT_DIR / "react" / "public" if path.startswith("/harita/") else SITE)
         return super().translate_path(path)
 
     def _host_ok(self) -> bool:

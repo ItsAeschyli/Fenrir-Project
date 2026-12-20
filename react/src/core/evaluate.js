@@ -1,5 +1,6 @@
 // Bir yerin tahminini bulur, motorun beklediği biçime çevirir ve puanlar (ekranla bağı yok).
 import * as E from "../engine/engine.js";
+import { L } from "./i18n.js";
 import { st } from "../state/store.js";
 import { FORECAST, CLIMATE, BASINS, GLOBAL_WORLD_ENTITIES, REGIONS_BY_COUNTRY, MAHALLE_BY_DIST, REPLAY, PROVINCES, PROV_BY_KEY, DISTRICTS_BY_REGION, DETAIL_DATA, EVAL_CACHE, CSV_OVERRIDES } from "./places.js";
 
@@ -7,10 +8,11 @@ export function activeEntities() {
   if (st.scope === "world") return GLOBAL_WORLD_ENTITIES;
   const iso = st.activeCountry ? st.activeCountry.iso2 : "TR";
   if (st.scope === "district" && st.activeProv && st.activeDist) {
-    return MAHALLE_BY_DIST.get(`${iso}|${st.activeProv.key}|${st.activeDist.key}`) || [];
+    // Alt sınırlar inene kadar (ya da hiç inmezse) açılan yerin kendisi gösterilir
+    return MAHALLE_BY_DIST.get(`${iso}|${st.activeProv.key}|${st.activeDist.key}`) || [st.activeDist];
   }
   if (st.scope === "province" && st.activeProv) {
-    return DISTRICTS_BY_REGION.get(`${iso}|${st.activeProv.key}`) || [];
+    return DISTRICTS_BY_REGION.get(`${iso}|${st.activeProv.key}`) || [st.activeProv];
   }
   if (st.scope === "country" && st.activeCountry) {
     return REGIONS_BY_COUNTRY.get(st.activeCountry.iso2) || [];
@@ -22,11 +24,11 @@ export function applyCsvOverride(ent) {
   const keys = [
     ent.level === "mahalle" ? `${ent.provKey}|${ent.distKey}|${ent.key}` : null,
     ent.level === "district" ? `${ent.provKey}|${ent.key}` : null,
-    ent.key
+    ent.level === "province" && ent.isTurkey ? ent.key : null
   ].filter(Boolean);
   for (const k of keys) {
     if (CSV_OVERRIDES.has(k)) {
-      return Object.assign({}, ent, CSV_OVERRIDES.get(k), { vSrc: "Kesin (TÜİK CSV)" });
+      return Object.assign({}, ent, CSV_OVERRIDES.get(k), { vSrc: L("Yüklenen CSV", "Uploaded CSV") });
     }
   }
   return ent;
@@ -38,7 +40,7 @@ export function forecastOf(ent) {
     if (!ent.isTurkey) return null;
     const f = REPLAY.file, get = id => f.cells[f.ids[id]] || null;
     const own = get(ent.id), up = own ? null : get(ent.parentId);
-    return own ? { c: own, via: null } : up ? { c: up, via: ent.distName || ent.provName || "üst bölge" } : null;
+    return own ? { c: own, via: null } : up ? { c: up, via: ent.distName || ent.provName || L("üst bölge", "parent region") } : null;
   }
   const det = DETAIL_DATA.get(ent.id);
   const cell = id => {
@@ -53,10 +55,10 @@ export function forecastOf(ent) {
   if (own) return { c: own, via: null };
   if (ent.isTurkey && FORECAST.tr && FORECAST.tr.ids[ent.id]) {
     const c = cellNear(FORECAST.tr, FORECAST.tr.ids[ent.id]);
-    if (c && c.ts) return { c, via: "yakın nokta" };
+    if (c && c.ts) return { c, via: L("yakın nokta", "nearby point") };
   }
   const up = cell(ent.parentId);
-  if (up) return { c: up, via: ent.distName || ent.provName || "üst bölge" };
+  if (up) return { c: up, via: ent.distName || ent.provName || L("üst bölge", "parent region") };
   if (ent.level !== "province" || !ent.isTurkey) return null;
   // İl merkezinin tahmini henüz gelmediyse aynı ilin en yakın ilçesi
   const k = Math.cos(ent.lat * Math.PI / 180);
@@ -137,8 +139,12 @@ export function nearbyRain(f, key, c) {
     if (x && x.ps) near.push([cumRain(x), Math.round((c.t0 - x.t0) / 3600), x.n]);
   }
   const top = (t, h) => {
-    const v = near.map(([cum, sh, n]) => { const e = Math.min(n, Math.max(0, t + 1 + sh)); return cum[e] - cum[Math.max(0, e - h)]; }).sort((p, q) => q - p).slice(0, 3);
-    return v.reduce((s, x) => s + x, 0) / Math.max(1, v.length);
+    let a1 = 0, a2 = 0, a3 = 0; // en yüksek üç toplam
+    for (const [cum, sh, n] of near) {
+      const e = Math.min(n, Math.max(0, t + 1 + sh)), v = cum[e] - cum[Math.max(0, e - h)];
+      if (v > a1) { a3 = a2; a2 = a1; a1 = v; } else if (v > a2) { a3 = a2; a2 = v; } else if (v > a3) a3 = v;
+    }
+    return (a1 + a2 + a3) / Math.max(1, Math.min(3, near.length));
   };
   const out = { r12: [], r24: [] };
   for (let t = 0; t < c.n; t++) { out.r12.push(top(t, 12)); out.r24.push(top(t, 24)); }
@@ -146,36 +152,40 @@ export function nearbyRain(f, key, c) {
   return out;
 }
 
+// İki günden eski hava kirliliği değeri kullanılmaz. Veri tek günlüktür: 24 saatten ilerisi için de kullanılmaz
+const aqFresh = c => !c.aqTs || nowSec() - c.aqTs < 48 * 3600;
+
 // hr = null: önümüzdeki 48 saatin en olumsuz değerleri; hr = k: yalnızca k. saat
 export function windowWx(inp, hr) {
   const { c, ni, at } = inp;
   const a = ni + (hr == null ? 0 : Math.min(hr, c.n - ni - 1));
   const b = hr == null ? Math.min(c.n, ni + 48) : a + 1;
-  let gust = null, tmin = null, wc = 0;
+  let gust = null, tmin = null, wc = 0, gi = a, ti = a;
   for (let i = a; i < b; i++) {
     const g = at("g", i), t = at("T", i), w = at("wc", i);
-    if (g != null && (gust == null || g > gust)) gust = g;
-    if (t != null && (tmin == null || t < tmin)) tmin = t;
+    if (g != null && (gust == null || g > gust)) { gust = g; gi = i; }
+    if (t != null && (tmin == null || t < tmin)) { tmin = t; ti = i; }
     if (w >= 95 && w > wc) wc = w;
   }
   return {
     t: at("T", a), rh: at("RH", a), w: at("w", a), wd: at("wd", a), gust, tmin, wc, pr: inp.p[a],
-    pm25: c.pmd ?? null, pmNow: c.pm ?? null, hT: inp.hT, hRH: inp.hRH, hNow: ni - inp.mi
+    gustT: c.t0 + gi * 3600, gustWd: at("wd", gi), gustModels: hr == null ? c.gr || null : null, tminT: c.t0 + ti * 3600,
+    pm25: aqFresh(c) && (hr == null || hr < 24) ? c.pmd ?? null : null, pmNow: aqFresh(c) ? c.pm ?? null : null, hT: inp.hT, hRH: inp.hRH, hNow: ni - inp.mi
   };
 }
 
 // Seçili katmanın karşılık geldiği tehlike (tavsiye, kişisel risk ve uyarı metni bunu kullanır)
-export function currentHazard(ev) {
+export function currentHazard(ev, prof = st.profile) {
   if (["flood", "heat", "wind", "frost", "aq"].includes(st.layer)) return st.layer;
   if (["rain", "twi", "slope"].includes(st.layer)) return "flood";
-  return ev && !ev.missing ? personalBest(ev).hz : "flood";
+  return ev && !ev.missing ? personalBest(ev, prof).hz : "flood";
 }
 // Kişinin profiliyle en yüksek puana çıkan tehlike
-export function personalBest(ev) {
+export function personalBest(ev, prof = st.profile) {
   let best = { hz: ev.dominant || "flood", r: 0, mult: 1, lv: 0, cls: E.riskClass(0) };
   for (const { k } of E.HAZARDS) {
     if (ev.R[k] == null) continue;
-    const p = E.personalRisk(ev.R[k], st.profile, k);
+    const p = E.personalRisk(ev.R[k], prof, k);
     if (p.r > best.r) best = Object.assign({ hz: k }, p);
   }
   return best;
@@ -187,13 +197,25 @@ export function layerRisk(ev) {
   return v == null ? null : v;
 }
 
-// Tek bir konumun kendi değerlendirmesi
+// Seçili saatin değerlendirmesi: 48 saatlik sonuçtan türetilir, baştan hesaplanmaz
+function evalHour(b, hr) {
+  if (b.missing) return b;
+  const wx = Object.assign(windowWx(b.inp, hr), { nMin: b.wx.nMin, nMax: b.wx.nMax });
+  const res = Object.assign({}, b, E.evaluateEntity(b.entity, wx, b.rain, st.cfg, hr, b), { wx });
+  if (wx.pm25 == null) dropAq(res);
+  res.reason = (res.R[res.dominant] || 0) < 5 ? CALM : E.describeHazard(res, res.dominant);
+  return res;
+}
+const CALM = L("Öne çıkan tehlike yok", "No notable hazard");
+// Hava kirliliği verisi yoksa puanı 0 değil "yok"tur ve sıralamaya girmez
+function dropAq(res) { res.R.aq = null; Object.assign(res, E.combine(res.R)); }
+
+// Tek bir konumun kendi değerlendirmesi (48 saat)
 export function evalOwn(ent) {
   let enriched = applyCsvOverride(ent);
   const src = forecastOf(ent);
   const inp = src ? cellInputs(src.c) : null;
-  const hr = st.hourIdx >= 0 ? st.hourIdx : null;
-  const wx = inp ? windowWx(inp, hr) : null;
+  const wx = inp ? windowWx(inp, null) : null;
   let rain = inp ? inp.rain : null;
   if (src && src.c.el != null && !ent.isTurkey) enriched = Object.assign({}, enriched, { elev: src.c.el });
   if (ent.isTurkey && inp) {
@@ -207,12 +229,12 @@ export function evalOwn(ent) {
     if (cl) {
       // İl normali, yerin yüksekliğine göre kaydırılır (100 m'de 0,65°C)
       const mon = new Date(nowSec() * 1000).getMonth();
-      const dz = ((src.c.el ?? ent.elev ?? 0) - (PROV_BY_KEY.get(pk).elev ?? ent.elev ?? 0)) * 0.0065;
+      const dz = ((src.c.el ?? ent.elev ?? 0) - (PROV_BY_KEY.get(pk)?.elev ?? ent.elev ?? 0)) * 0.0065;
       wx.nMin = cl.tmin[mon] == null ? null : +(cl.tmin[mon] - dz).toFixed(1);
       wx.nMax = cl.tmax[mon] == null ? null : +(cl.tmax[mon] - dz).toFixed(1);
     }
   }
-  const res = E.evaluateEntity(enriched, wx, rain, st.cfg, hr);
+  const res = E.evaluateEntity(enriched, wx, rain, st.cfg);
   res.live = !REPLAY;
   res.missing = !inp;
   res.wx = wx;
@@ -225,21 +247,39 @@ export function evalOwn(ent) {
   if (!inp) {
     res.composite = null;
     res.R = {};
-    res.reason = src ? "Tahminin süresi geçti" : "Tahmin verisi yok";
+    res.reason = src ? L("Tahminin süresi geçti", "Forecast has expired") : L("Tahmin verisi yok", "No forecast data");
   } else {
-    if (wx.pm25 == null) res.R.aq = null;
-    res.reason = (res.R[res.dominant] || 0) < 5 ? "Öne çıkan tehlike yok" : E.describeHazard(res, res.dominant);
+    if (wx.pm25 == null) dropAq(res);
+    res.reason = (res.R[res.dominant] || 0) < 5 ? CALM : E.describeHazard(res, res.dominant);
   }
   return res;
 }
 
+// 48 saate kadar sonuçlar tutulur; zaman çizelgesinde ileri geri oynatmak tekrar hesap yaptırmaz
+const HOUR_CACHES = new Map(), OWN_BASE = new Map();
+function hourCache(h) {
+  let m = HOUR_CACHES.get(h);
+  if (!m) {
+    if (HOUR_CACHES.size >= 48) HOUR_CACHES.delete(HOUR_CACHES.keys().next().value);
+    HOUR_CACHES.set(h, m = new Map());
+  }
+  return m;
+}
+// İlde 48 saatlik sonuç ilçelerden gelir; saatlik türetme için il merkezinin kendi sonucu gerekir
+function ownBase(ent) {
+  if (!(ent.isTurkey && ent.level === "province")) return evalOf(ent, -1);
+  if (!OWN_BASE.has(ent.id)) OWN_BASE.set(ent.id, evalOwn(ent));
+  return OWN_BASE.get(ent.id);
+}
+
 // Türkiye'de ilin puanı, en riskli ilçesinin puanıdır (il merkezinin değil)
-export function evalOf(ent) {
-  const cKey = `${ent.id}|${st.hourIdx}`;
-  if (EVAL_CACHE.has(cKey)) return EVAL_CACHE.get(cKey);
-  let res = evalOwn(ent);
+export function evalOf(ent, hour = st.hourIdx) {
+  const cache = hour < 0 ? EVAL_CACHE : hourCache(hour);
+  const hit = cache.get(ent.id);
+  if (hit) return hit;
+  let res = hour < 0 ? evalOwn(ent) : evalHour(ownBase(ent), hour);
   if (ent.isTurkey && ent.level === "province") {
-    const parts = (DISTRICTS_BY_REGION.get(`TR|${ent.key}`) || []).map(d => ({ d, ev: evalOf(d) })).filter(x => !x.ev.missing);
+    const parts = (DISTRICTS_BY_REGION.get(`TR|${ent.key}`) || []).map(d => ({ d, ev: evalOf(d, hour) })).filter(x => !x.ev.missing);
     if (parts.length) {
       const R = {}, src = {}, at = {};
       for (const { k } of E.HAZARDS) {
@@ -252,14 +292,16 @@ export function evalOf(ent) {
         flood: src.flood ? src.flood.flood : res.flood, heat: src.heat ? src.heat.heat : res.heat,
         wx: res.wx || top.ev.wx, rain: res.rain || (src.flood && src.flood.rain), fxTs: res.fxTs || top.ev.fxTs
       });
-      if (top.ev.reason !== "Öne çıkan tehlike yok") res.reason = `${top.d.name}: ${top.ev.reason}`;
+      if (top.ev.reason !== CALM) res.reason = `${top.d.name}: ${top.ev.reason}`;
     }
   }
-  EVAL_CACHE.set(cKey, res);
+  cache.set(ent.id, res);
   return res;
 }
 // Tehlikenin hesaplandığı yer (ilde en riskli ilçe)
 export const srcOf = (ev, hz) => ev.src && ev.src[hz] || ev;
+// İlde bu tehlikede uyarı eşiğini geçen ilçe sayısı ve toplam ilçe
+export const overIn = (ev, hz) => ev.parts ? { n: ev.parts.filter(x => x.ev.R[hz] >= ALARM).length, of: ev.parts.length } : null;
 // Seçili katmanda puanı eşiği aşan nüfus; ilde yalnız o ilçelerin nüfusu sayılır
 export function popAbove(ev, thr) {
   if (ev.parts) return ev.parts.reduce((s, x) => s + popAbove(x.ev, thr), 0);
@@ -267,7 +309,14 @@ export function popAbove(ev, thr) {
   return r != null && r >= thr && !ev.entity.popEst ? ev.entity.pop || 0 : 0;
 }
 
-export function clearEvalCache() { EVAL_CACHE.clear(); }
+// Hesabı etkileyen her değişiklikte artar; harita yalnız o zaman yeniden boyanır
+export let evalVersion = 0;
+export function clearEvalCache() { EVAL_CACHE.clear(); HOUR_CACHES.clear(); OWN_BASE.clear(); evalVersion++; }
+// Tek yerin verisi değiştiyse yalnız o yerin (ve ilinin) sonucu silinir
+export function forgetEval(ent) {
+  const ids = [ent.id, ent.isTurkey && ent.provKey ? PROV_BY_KEY.get(ent.provKey)?.id : null];
+  for (const id of ids) if (id) { EVAL_CACHE.delete(id); OWN_BASE.delete(id); for (const m of HOUR_CACHES.values()) m.delete(id); }
+}
 
 export const TR_DISTRICTS = () => PROVINCES.flatMap(p => DISTRICTS_BY_REGION.get(`TR|${p.key}`) || []);
 export const ALARM = 40; // "Orta" ve üzeri = uyarı

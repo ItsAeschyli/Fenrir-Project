@@ -3,19 +3,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { frontMotion } from "../engine/engine.js";
-import { st, useStore, isDarkTheme } from "../state/store.js";
-import { REPLAY } from "../core/places.js";
-import { activeEntities, evalOf } from "../core/evaluate.js";
-import { layerMetric, layerTitle } from "../core/layers.js";
-import { windDirName } from "../core/format.js";
-import { selectEntity, openProvince, openDistrict, analyzePoint, replayHits } from "../core/actions.js";
+import { st, useStore, isDarkTheme, isPhone } from "../state/store.js";
+import { L as T } from "../core/i18n.js";
+import { REPLAY, WORLD_READY, DISTRICTS_BY_REGION, MAHALLE_BY_DIST } from "../core/places.js";
+import { activeEntities, evalOf, srcOf, overIn, layerRisk, evalVersion } from "../core/evaluate.js";
+import { layerMetric, layerTitle, HAZ_LAYERS } from "../core/layers.js";
+import { windDirName, hm } from "../core/format.js";
+import { selectEntity, openProvince, openDistrict, tapPoint, replayHits } from "../core/actions.js";
 import { renderTileCanvas, findEntityAtLatLng } from "./draw.js";
-import { setMap, fitEntity, fitCountry } from "./controller.js";
+import { setMap, mapResized, fitEntity, fitCountry } from "./controller.js";
 
 // Anahtarsız altlıklar. Karolar gelmese de renkli bölgeler kendi sınırlarıyla çizilir.
-const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları';
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' + T(" katkıcıları", " contributors");
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
-const ESRI_ATTR = "Uydu: Esri, Maxar, Earthstar Geographics";
+const ESRI_ATTR = T("Uydu", "Imagery") + ": Esri, Maxar, Earthstar Geographics";
 const imagery = () => L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: ESRI_ATTR });
 const BASEMAPS = {
   roadmap: () => [L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: OSM_ATTR, className: "base-road" })],
@@ -24,22 +25,53 @@ const BASEMAPS = {
   hybrid: () => [imagery(), L.tileLayer(ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, pane: "refs" })]
 };
 
-// Boyalı bölgeler: her karo bir tuval, veri değişince yalnız tuvaller yeniden boyanır
+// Boyalı bölgeler: her karo asenkron ve kare bütçeli (8 ms) çizilir; hızlı yakınlaştırmada eski karolar iptal edilir
 const RiskGrid = L.GridLayer.extend({
-  createTile(c) {
+  createTile(c, done) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
     canvas.__at = [{ x: c.x, y: c.y }, c.z];
+    canvas.__done = done;
     this.live.add(canvas);
-    renderTileCanvas(canvas, ...canvas.__at);
+    this._enqueue(canvas);
     return canvas;
   },
-  repaint() { for (const t of this.live) renderTileCanvas(t, ...t.__at); }
+  _enqueue(canvas) {
+    this.queue.add(canvas);
+    if (!this._raf) this._raf = requestAnimationFrame(() => this._drain());
+  },
+  _drain() {
+    this._raf = 0;
+    const deadline = performance.now() + 8;
+    for (const canvas of this.queue) {
+      this.queue.delete(canvas);
+      if (!this.live.has(canvas)) continue;
+      renderTileCanvas(canvas, ...canvas.__at);
+      if (canvas.__done) { const cb = canvas.__done; canvas.__done = null; cb(null, canvas); }
+      if (performance.now() >= deadline) break;
+    }
+    if (this.queue.size) this._raf = requestAnimationFrame(() => this._drain());
+  },
+  repaint() {
+    for (const t of this.live) this.queue.add(t);
+    if (this.queue.size && !this._raf) this._raf = requestAnimationFrame(() => this._drain());
+  },
+  destroy() {
+    if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    this.queue.clear();
+    this.live.clear();
+  }
 });
 function riskGrid() {
-  const g = new RiskGrid({ pane: "risk", tileSize: 256, minZoom: 1, maxZoom: 19, updateWhenZooming: false, attribution: "Sınırlar: Natural Earth, OpenStreetMap (ODbL) · Tahmin: Open-Meteo, CAMS" });
+  const g = new RiskGrid({ pane: "risk", tileSize: 256, minZoom: 1, maxZoom: 19, keepBuffer: 1, updateWhenZooming: false, attribution: T("Sınırlar: Natural Earth, OpenStreetMap (ODbL) · Tahmin: Open-Meteo, CAMS", "Boundaries: Natural Earth, OpenStreetMap (ODbL) · Forecast: Open-Meteo, CAMS") });
   g.live = new Set();
-  g.on("tileunload", e => g.live.delete(e.tile));
+  g.queue = new Set();
+  g._raf = 0;
+  g.on("tileunload", e => {
+    g.live.delete(e.tile);
+    g.queue.delete(e.tile);
+    if (e.tile) e.tile.__done = null;
+  });
   return g;
 }
 
@@ -50,7 +82,7 @@ const arrowIcon = (deg, size, color) => L.divIcon({
 const bearingDeg = (a, b) => Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI;
 const still = { interactive: false, keyboard: false };
 
-function drawExtras(group, setTip) {
+function drawExtras(group, setTip, map) {
   group.clearLayers();
   const list = activeEntities();
 
@@ -65,11 +97,18 @@ function drawExtras(group, setTip) {
   }
 
   if (st.opts.wind && (st.layer === "wind" || st.expert) && list.length <= 90) {
-    for (const ent of list) {
-      const wx = evalOf(ent).wx;
-      if (!wx || wx.wd == null || wx.w == null) continue;
-      const g = wx.gust ?? wx.w, color = g >= 75 ? "#dc2626" : g >= 55 ? "#ea580c" : g >= 35 ? "#d97706" : "#0284c7";
-      L.marker([ent.lat, ent.lon], { icon: arrowIcon((wx.wd + 180) % 360, Math.round(Math.min(26, 13 + wx.w * 0.22)), color), keyboard: false })
+    // Dar ekranda oklar üst üste binip ilçeleri örtmesin: kuvvetli rüzgâr öncelikli, aralarında en az 34 piksel
+    const winds = list.map(ent => ({ ent, wx: srcOf(evalOf(ent), "wind").wx })).filter(({ wx }) => wx && wx.gustWd != null && wx.w != null)
+      .map(x => ({ ...x, g: x.wx.gust ?? x.wx.w })), taken = [];
+    if (isPhone()) winds.sort((a, b) => b.g - a.g);
+    for (const { ent, wx, g } of winds) {
+      if (isPhone()) {
+        const p = map.project([ent.lat, ent.lon]);
+        if (taken.some(q => q.distanceTo(p) < 34)) continue;
+        taken.push(p);
+      }
+      const color = g >= 75 ? "#dc2626" : g >= 62 ? "#ea580c" : g >= 39 ? "#d97706" : "#0284c7";
+      L.marker([ent.lat, ent.lon], { icon: arrowIcon((wx.gustWd + 180) % 360, Math.round(Math.min(26, 13 + g * 0.13)), color), keyboard: false })
         .on("mousemove", e => { setTip({ kind: "wind", ent, wx, gust: g, x: e.originalEvent.clientX, y: e.originalEvent.clientY }); L.DomEvent.stopPropagation(e); })
         .on("mouseout", () => setTip(null))
         .on("click", () => selectEntity(ent))
@@ -89,7 +128,7 @@ function drawExtras(group, setTip) {
 
   if (REPLAY) {
     for (const d of replayHits()) {
-      L.marker([d.lat, d.lon], { icon: L.divIcon({ className: "hit-ring", iconSize: [18, 18] }), title: `${d.name}: olayda gerçekten etkilendi` })
+      L.marker([d.lat, d.lon], { icon: L.divIcon({ className: "hit-ring", iconSize: [18, 18] }), title: `${d.name}: ${T("olayda gerçekten etkilendi", "actually affected in the event")}` })
         .on("click", () => selectEntity(d)).addTo(group);
     }
   }
@@ -115,25 +154,44 @@ function Tip({ tip }) {
   const { ent } = tip;
   if (tip.kind === "wind") {
     return <div className="map-tip" ref={ref} style={pos}>
-      <b>Rüzgâr: {ent.name}</b><br /><span>{windDirName(tip.wx.wd)}</span><br />
-      <span>Hız: <b>{Math.round(tip.wx.w)} km/sa</b> · {st.hourIdx < 0 ? "En yüksek hamle" : "Hamle"}: <b>{Math.round(tip.gust)} km/sa</b></span>
+      <b>{T("Rüzgâr", "Wind")}: {ent.name}</b><br /><span>{windDirName(tip.wx.gustWd)}</span><br />
+      <span>{st.hourIdx < 0 ? T("En yüksek hamle", "Strongest gust") : T("Hamle", "Gust")}: <b>{Math.round(tip.gust)} {T("km/sa", "km/h")}</b>{st.hourIdx < 0 && `, ${hm(tip.wx.gustT)}`}</span>
     </div>;
   }
-  const place = ent.provName || ent.countryName;
-  const hint = ent.level === "district" ? "Tıkla → ilçeyi seç" : ent.level === "province" ? "Tıkla → seç · Çift tık → ilçeler" : "";
+  const place = ent.provName || ent.countryName, ev = evalOf(ent), k = st.layer === "composite" ? ev.dominant : st.layer;
+  const worst = HAZ_LAYERS.includes(st.layer) && ev.at && ev.at[k], ov = worst && overIn(ev, k);
+  const hint = ent.level === "district" ? T("Tıkla → ilçeyi seç", "Click → select district") : ent.level === "province" ? T("Tıkla → seç · Çift tık → ilçeler", "Click → select · Double-click → districts") : "";
   return <div className="map-tip" ref={ref} style={pos}>
     <b>{ent.name}</b>{place && <> · <span style={{ color: "var(--muted)" }}>{place}</span></>}<br />
     <span>{layerTitle()}: <b>{layerMetric(ent).txt}</b></span>
+    {worst && layerRisk(ev) >= 20 && <><br /><span>{T("En riskli ilçe", "Riskiest district")}: <b>{worst.name}</b> · {T("uyarı olan ilçe", "districts with a warning")} {ov.n} / {ov.of}</span></>}
     {hint && <><br /><span style={{ color: "var(--muted)", fontSize: 11 }}>{hint}</span></>}
   </div>;
 }
 
+function TipHost({ bind }) {
+  const [tip, setTip] = useState(null);
+  useEffect(() => { bind.current = setTip; return () => { bind.current = () => {}; }; }, [bind]);
+  return tip ? <Tip tip={tip} /> : null;
+}
+
 export default function MapView() {
-  const version = useStore().map;
-  const box = useRef(null), refs = useRef({}), [tip, setTip] = useState(null);
+  useStore();
+  // Boyamayı etkileyen her şey; yer seçmek ya da panel açmak haritayı yeniden boyatmaz
+  const paint = [evalVersion, st.layer, st.hourIdx, st.scope, st.activeCountry?.iso2, st.activeProv?.id, st.activeDist?.id, REPLAY?.ev.id,
+    DISTRICTS_BY_REGION.size, MAHALLE_BY_DIST.size, st.opts.borders, WORLD_READY, isDarkTheme()].join("|");
+  const extra = paint + [st.expert, st.opts.flow, st.opts.wind, st.opts.front, st.opts.labels, isPhone()].join("|");
+  const box = useRef(null), refs = useRef({}), setTipRef = useRef(() => {});
+  // İpucu kutusu fareyle gezerken yararlıdır; dokunmatikte seçilen yerin üstünde asılı kalır
+  const setTip = v => { if (matchMedia("(hover: hover)").matches) setTipRef.current(v); };
 
   useEffect(() => {
-    const map = L.map(box.current, { zoomControl: false, doubleClickZoom: false, minZoom: 2, maxZoom: 18, worldCopyJump: true, center: [28, 22], zoom: 3, preferCanvas: true });
+    const map = L.map(box.current, {
+      zoomControl: false, doubleClickZoom: false, minZoom: 2, maxZoom: 18,
+      worldCopyJump: true, center: [28, 22], zoom: 3, preferCanvas: true,
+      wheelDebounceTime: 65, wheelPxPerZoomLevel: 90,
+      zoomSnap: isPhone() ? 0.25 : 1 // dar ekranda Türkiye genişliğe tam otursun
+    });
     map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
     map.createPane("risk").style.zIndex = 350;
     map.createPane("refs").style.zIndex = 360;
@@ -144,15 +202,32 @@ export default function MapView() {
 
     const at = e => { const ll = e.latlng.wrap(); return [ll, findEntityAtLatLng(ll.lat, ll.lng, map.getZoom())]; };
     const hover = ent => { map.getContainer().style.cursor = ent ? "pointer" : ""; };
-    map.on("mousemove", e => { const ent = at(e)[1]; hover(ent); setTip(ent ? { ent, x: e.originalEvent.clientX, y: e.originalEvent.clientY } : null); });
-    map.on("mouseout", () => { hover(null); setTip(null); });
-    map.on("click", e => { const [ll, ent] = at(e); if (ent) selectEntity(ent); else analyzePoint(ll.lat, ll.lng); });
+    // İmleç altındaki yer ekran karesi başına en çok bir kez aranır; harita kaydırılırken ya da yakınlaştırılırken aranmaz
+    let last = null, frame = 0, moving = false;
+    const look = () => {
+      frame = 0;
+      if (!last || moving) return;
+      const ent = at(last)[1];
+      hover(ent); setTip(ent ? { ent, x: last.originalEvent.clientX, y: last.originalEvent.clientY } : null);
+    };
+    map.on("mousemove", e => { last = e; if (!frame && !moving) frame = requestAnimationFrame(look); });
+    map.on("mouseout", () => { last = null; hover(null); setTip(null); });
+    map.on("movestart zoomstart", () => { moving = true; last = null; setTip(null); });
+    map.on("moveend zoomend", () => { moving = false; });
+    map.on("click", e => { const [ll, ent] = at(e); if (ent) selectEntity(ent); else tapPoint(ll.lat, ll.lng); });
+    map.on("zoomend", () => { if (isPhone()) refs.current.extraDraw?.(); });
     map.on("dblclick", e => { const ent = at(e)[1]; if (ent?.level === "province") openProvince(ent); else if (ent?.level === "district") openDistrict(ent); });
 
-    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    const ro = new ResizeObserver(mapResized);
     ro.observe(box.current);
-    if (st.activeProv) fitEntity(st.activeProv); else if (st.activeCountry) fitCountry(st.activeCountry);
-    return () => { ro.disconnect(); setMap(null); map.remove(); };
+    if (st.home?.id && st.selected?.id === st.home.id) fitEntity(st.selected); else if (st.activeProv) fitEntity(st.activeProv); else if (st.activeCountry) fitCountry(st.activeCountry);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      ro.disconnect();
+      grid.destroy();
+      setMap(null);
+      map.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -161,8 +236,8 @@ export default function MapView() {
     return () => r.base.forEach(l => l.remove());
   }, [st.baseType]);
 
-  useEffect(() => { refs.current.grid.repaint(); }, [version, st.opacity]);
-  useEffect(() => { drawExtras(refs.current.extras, setTip); }, [version]);
+  useEffect(() => { refs.current.grid.repaint(); }, [paint, st.opacity]);
+  useEffect(() => { const r = refs.current; (r.extraDraw = () => drawExtras(r.extras, setTip, r.map))(); }, [extra]);
 
   useEffect(() => {
     const g = st.selected?.feature?.geometry;
@@ -179,5 +254,5 @@ export default function MapView() {
     return () => m.remove();
   }, [st.point]);
 
-  return <><div id="map" ref={box} />{tip && <Tip tip={tip} />}</>;
+  return <><div id="map" ref={box} /><TipHost bind={setTipRef} /></>;
 }

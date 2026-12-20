@@ -27,6 +27,9 @@ WX_URL = "https://api.open-meteo.com/v1/forecast"
 AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 HOURLY = ("precipitation", "precipitation_probability", "temperature_2m", "relative_humidity_2m",
           "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m", "weather_code", "soil_moisture_0_to_7cm")
+# Hamle tek modelde bir hücreye özgü aşırı değer verebilir; kuvvetli rüzgâr çıkan yerde beş bağımsız modele de sorulur
+GUST_MODELS = ("icon_seamless", "ecmwf_ifs025", "gfs_seamless", "meteofrance_seamless", "metno_seamless")
+GUST_CHECK = {"tr": 39, "world": 62}  # km/sa; MGM "kuvvetli rüzgâr" ve "fırtına" sınıflarının başı (dünyada hak yetsin diye yalnız fırtına)
 AQ_PARAMS = {"hourly": "pm2_5,pm10", "forecast_days": 1, "timeformat": "unixtime", "timezone": "GMT"}
 RESERVE = 500  # tıklanan konumların anlık sorguları için ayrılan hak
 CHUNK = 100
@@ -158,6 +161,43 @@ def pack_wx(r: dict) -> dict:
             "el": None if r.get("elevation") is None else round(r["elevation"])}
 
 
+def median(v: list) -> float:
+    v = sorted(v)
+    m = len(v) // 2
+    return v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2
+
+
+def peak_gust(c: dict) -> float:
+    st = c.get("st", 1)
+    a = max(0, int((time.time() - c["t0"]) // 3600)) // st
+    return max((v for v in c["g"][a:a + 48 // st] if v is not None), default=0)
+
+
+def check_gust(c: dict, r: dict) -> dict:
+    """Her saatin hamlesini, modellerin ±6 saatteki en yüksek hamlelerinin ortancasıyla sınırlar.
+
+    Saat kayması payı bilerek bırakılır: modeller fırtınada hemfikir, saatinde değilse hamle düşürülmez.
+    gr = [en düşük, en yüksek, model sayısı]: modellerin önümüzdeki 48 saatteki en yüksek hamleleri.
+    """
+    h = r["hourly"]
+    if h["time"][0] != c["t0"]:
+        raise ValueError("saatler uyuşmuyor")
+    runs = [v for k, v in h.items() if k.startswith("wind_gusts_10m") and sum(x is not None for x in v) >= 60]
+    if len(runs) < 3:
+        raise ValueError("en az üç model gerekir")
+    g, st = [], c.get("st", 1)  # dünya kaydında her değer 3 saatin en yükseğidir
+    for i, v in enumerate(c["g"]):
+        near = [max(w) for w in ([x for x in m[max(0, i * st - 6):i * st + st + 6] if x is not None] for m in runs) if w]
+        g.append(v if v is None or len(near) < 3 else round(min(v, median(near))))
+    a = max(0, int((time.time() - c["t0"]) // 3600))
+    tops = [max((x for x in m[a:a + 48] if x is not None), default=0) for m in runs]
+    return {"g": g, "gr": [round(min(tops)), round(max(tops)), len(tops)]}
+
+
+def gust_params() -> dict:
+    return dict(wx_params(), hourly="wind_gusts_10m", models=",".join(GUST_MODELS))
+
+
 def slim_world(c: dict) -> dict:
     """Dünya kaydını küçültür: yağış saatlik kalır, diğerleri 3 saatlik olur (hamle ve olasılıkta en yüksek)."""
     n = len(c["T"]) // 3 * 3
@@ -211,7 +251,10 @@ def update_scope(scope: str, force: bool = False) -> None:
         write_json(path, out)
 
     def run(label, field, ttl, url, params, apply):
-        todo = due(field, ttl)
+        if apply is check_gust:  # her yeni tahminde bir kez, yalnız rüzgârlı yerlerde
+            todo = [k for k in cells if (c := out["cells"].get(k, {})).get("g") and c.get("gts", 0) < c["ts"] and peak_gust(c) >= GUST_CHECK[scope]]
+        else:
+            todo = due(field, ttl)
         STATUS.update(phase=label, done=0, total=len(todo))
         for i in range(0, len(todo), CHUNK):
             part = todo[i:i + CHUNK]
@@ -220,13 +263,18 @@ def update_scope(scope: str, force: bool = False) -> None:
                 raise RuntimeError(f"{label}: {len(part)} nokta istendi, {len(res)} geldi")
             ts = int(time.time())
             for k, r in zip(part, res):
+                c = out["cells"].get(k, {})
                 try:
-                    val = apply(r)
+                    val = check_gust(c, r) if apply is check_gust else apply(r)
                 except (KeyError, ValueError, TypeError, IndexError):
+                    if apply is check_gust:
+                        c[field] = ts  # aynı tahmin için yeniden sorup hakkı tüketme
                     continue
-                c = out["cells"].setdefault(k, {})
+                if field == "ts":
+                    c.pop("gr", None)  # yeni tahminin hamlesi henüz karşılaştırılmadı
                 c.update(val)
                 c[field] = ts
+                out["cells"][k] = c
             STATUS["done"] = min(len(todo), i + CHUNK)
             if i % (CHUNK * 8) == 0:
                 save()
@@ -238,6 +286,7 @@ def update_scope(scope: str, force: bool = False) -> None:
     jobs = [
         (f"{name} hava tahmini", "ts", TTL[scope], WX_URL, wx_params(),
          pack_wx if scope == "tr" else lambda r: slim_world(pack_wx(r))),
+        (f"{name} rüzgâr karşılaştırması", "gts", 0, WX_URL, gust_params(), check_gust),
         (f"{name} hava kalitesi", "aqTs", 24 * 3600, AQ_URL,
          AQ_PARAMS, pack_aq)]
     for job in jobs:  # iki servisin hakkı ayrı: biri dolsa da öteki denenir

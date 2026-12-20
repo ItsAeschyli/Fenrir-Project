@@ -4,6 +4,9 @@
 
 Hava durumu uygulamaları "40 mm yağacak" der. Aiolus o yağışın *bu ilçede*, *bu eğimde*, *bodrum katta oturan 75 yaşındaki biri* için ne anlama geldiğini söyler.
 
+- Türkçe ve İngilizce arayüz (üstteki **EN / TR** düğmesi).
+- Telefon düzeni: alt menü, parmakla çekilen panel. İlk açılışta ilçe ve yaş sorulur; cevaplar yalnız tarayıcıda durur.
+- Dünya verisi (7 MB) açılışı bekletmez: bilgisayarda açılıştan sonra arkada, telefonda yalnız istenince iner.
 - Türkiye'nin 81 ili, 973 ilçesi ve yaklaşık 13.800 mahallesi. Dünyanın geri kalanı için bölge düzeyinde görünüm.
 - Beş tehlike: sel, sıcak, fırtına, don, hava kirliliği (ayrıca dolu ve gök gürültülü fırtına).
 - Yaş, sağlık ve konut bilgisine göre kişisel puan. Bilgiler tarayıcıdan çıkmaz.
@@ -52,8 +55,8 @@ Puanın basamakları bizim seçtiğimiz sayılar değil, yayımlanmış sınıf 
 - **Sel:** Yerel yağış ile ilçeye su gönderen yukarı havzanın yağışından yüksek olanı alınır. Zeminin ıslaklığı ve betonlaşma, yağışın ne kadarının akışa geçeceğini belirler (SCS-CN yöntemi). Yağış ayrıca o yer için ne kadar olağan dışı olduğuna göre değerlendirilir.
 - **Sıcak:** NOAA hissedilen sıcaklık formülü, mevsim normalinden sapma ve soğumayan geceler.
 - **Don:** Puanın büyük bölümü ayın MGM normalinden sapmadan gelir. Ağrı'da −12°C ile Antalya'da −2°C aynı şey değildir.
-- **İl puanı**, ilin en riskli ilçesinin puanıdır. Ekranda hangi ilçe olduğu yazar.
-- **Bütün tehlikeler** görünümü: en yüksek puan ve ikinci tehlike için küçük bir ek.
+- **İl puanı**, ilin en riskli ilçesinin puanıdır. Ekranda hangi ilçe olduğu ve kaç ilçede uyarı bulunduğu yazar; harita il il değil ilçe ilçe boyanır.
+- **Bütün tehlikeler** görünümü: altı tehlikeden en yüksek puanlı olanı gösterir.
 
 Nüfus ve kırılganlık puanı en çok %30 oynatır. İlk sürümde küçük nüfus tehlikeyi gizleyebiliyordu (Bozkurt 2021 seli "Çok Düşük" çıkıyordu); bu yapı onu engeller.
 
@@ -61,20 +64,39 @@ Nüfus ve kırılganlık puanı en çok %30 oynatır. İlk sürümde küçük n�
 
 Uygulamadaki **Doğrulama** sekmesi, kaynağı belli 12 olayı haritadaki modelin aynısından geçirir. Hesap sizin bilgisayarınızda, birkaç saniyede yapılır.
 
-Uyarı sayılan puan 40'tır. 20 Aralık 2026'daki sonuç:
+Uyarı sayılan puan 40'tır. Sonuçlar 20 Aralık 2026 tarihlidir.
 
-- 12 olayın 8'inde etkilenen en az bir ilçeye uyarı çıkıyor. İlçe olarak 37 ilçenin 24'ü.
+**Modelin hiç görmediği beş sel** (ayarlar dondurulduktan sonra eklendi):
+
+| Sel | Uyarı çıkan etkilenen ilçe | Aynı bölgede, listede olmayan ilçelerden uyarı çıkanlar |
+|---|---|---|
+| Artvin, Temmuz 2021 | 3 / 3 | %29 |
+| Kastamonu, Haziran 2022 | 2 / 2 | %40 |
+| Bartın, Temmuz 2023 | 2 / 2 | %40 |
+| Ereğli, Batman, Hani, Kasım 2023 | 1 / 3 | %67 |
+| Antalya, Şubat 2024 | 3 / 3 | %25 |
+
+Beş selin hepsinde en az bir etkilenen ilçeye, toplamda 13 ilçenin 11'ine uyarı çıkıyor. Bunun bir bedeli var: aynı gün, aynı bölgede zarar bildirilmemiş birçok ilçeye de uyarı gidiyor. Kasım 2023'te ilçeleri ayırt etme gücü yazı turadan farksız (%51).
+
+**Model ayarlanırken bakılan 12 olay:**
+
+- 12 olayın 8'inde etkilenen en az bir ilçeye uyarı çıkıyor. İlçe olarak 37 ilçenin 26'sı.
 - Yalnız sellere bakılırsa 10 selin 6'sı. Kaçanlar: İğneada ve İstanbul 2023, Sürmene 2024, Fırtına Vadisi 2025, Foça 2025.
-- Türkiye geneliyle karşılaştırılan beş olayda, etkilenen ilçe rastgele bir ilçeden %96,5 olasılıkla daha yüksek puan alıyor (yazı tura %50).
-- Aynı gün etkilenenler listesinde olmayan ilçelere de uyarı çıkıyor: Bozkurt 2021'de ilçelerin %3,6'sı, Şanlıurfa 2023'te %3,9'u, İstanbul 2026'da %13,5'i. Geniş alanlı lodosta bu oran %52, sıcak dalgasında %39.
+- Türkiye geneliyle karşılaştırılan beş olayda, etkilenen ilçe rastgele bir ilçeden %97,3 olasılıkla daha yüksek puan alıyor (yazı tura %50).
+- Aynı gün etkilenenler listesinde olmayan ilçelere de uyarı çıkıyor: Bozkurt 2021'de ilçelerin %4,0'ı, Şanlıurfa 2023'te %3,6'sı, İstanbul 2026'da %14,1'i. Geniş alanlı lodosta bu oran %49, sıcak dalgasında %44.
 
-Bu sonuç iyimser olabilir: modelin 25 km'lik yakın çevre payı aynı 12 olaya bakılarak seçildi. Modelin hiç görmediği beş selle sınama ve sıradan bir yılda kaç kez boşuna alarm verdiği **henüz ölçülmedi**.
+İkinci grubun sonucu iyimser olabilir: modelin 25 km'lik yakın çevre payı bu 12 olaya bakılarak seçildi. Sıradan bir yılda (33 ilçe, 11.946 gün) ilçe başına uyarı çıkan gün sayısı: sel 5,4, don 2,2, rüzgâr 14,8; puan 60 ve üzeri için 1,0, 0,4 ve 3,9. Bu günlerin kaçında gerçekten olay yaşandığı denetlenmedi.
+
+Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek modelin aşırı değeri modellerin ortancasıyla sınırlanır. Dünya bölgelerinde aynı karşılaştırma 62 km/sa'den (fırtına) başlar. Yukarıdaki yıllık rüzgâr sayısı ve geçmiş olay sınavı tek modelin arşiviyle yapıldı.
 
 ### Bilinen sınırlar
 
 - Olay sayısı az. Oranlar kesin bir başarı yüzdesi değildir.
 - Arşiv, o günlerin kısa vadeli tahmin çıktısıdır. Gerçekten 24 saat önce verilmiş tahmin biraz daha zayıf olabilir.
 - Sıralama başarısının büyük bölümü hava tahmininden gelir. Tahmin modeli yağışı hiç görmediyse Aiolus da göremez (Sürmene 2024, Foça 2025).
+- Kuvvetli rüzgâr dışında canlı puan tek bir tahmin karışımına dayanır. Özellikle yerel yağışta başka modeller farklı sonuç verebilir.
+- Türkiye dışındaki bölge nüfuslarının çoğu tahminidir; ekranda öyle yazar ve toplamlara katılmaz.
+- Havza yağışı bazı ilçelerde, tam o noktada tahmin bulunmadığı için en yakın tahmin noktasından (en çok 25 km) alınır.
 - Ağırlıklar (0,40 / 0,35 / 0,25) ve kişisel çarpanlar ekip varsayımıdır; yayımlanmış bir ölçek değildir. Doğrulama sekmesi ağırlıklar değişince sıralamanın ne kadar değiştiğini de gösterir.
 - 65 yaş üstü, hane büyüklüğü ve gelişmişlik değerleri il düzeyindedir. 0–4 yaş ve SEGE sütunları resmî tabloyla satır satır karşılaştırılmadı.
 - Bildirimler yalnızca uygulama açıkken gelir. Gerçek SMS gönderimi yoktur.
@@ -106,6 +128,6 @@ Bu sonuç iyimser olabilir: modelin 25 km'lik yakın çevre payı aynı 12 olaya
 | `react/dist/` | Derlenmiş arayüz; sunucu bunu yayımlar |
 | `aiolus_server.py` | Yerel sunucu, istasyon sorgusu, 15 dakikada bir güncelleme denetimi |
 | `collector.py` | Tahmin toplayıcı |
-| `araclar/` | Veri hazırlama: nüfus ve sınırlar, havza, iklim, ilçe merkezleri, olay arşivi |
+| `araclar/` | Veri hazırlama: nüfus ve sınırlar, il sınırları, havza, iklim, ilçe merkezleri, olay arşivi |
 | `data/` | Hazır veriler ve son tahmin |
 | `test_aiolus.py` | Otomatik denetimler |

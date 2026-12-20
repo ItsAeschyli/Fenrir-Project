@@ -42,7 +42,7 @@ export async function validateYear() {
   for (const k of Y.ilce) {
     const d = byKey.get(k), ck = Y.ids["dist:" + k.replace("|", ":")], y = Y.cells[ck];
     if (!d || !y) continue;
-    const cl = CLIMATE.il[d.provKey], dz = (y.el - PROV_BY_KEY.get(d.provKey).elev) * 0.0065, hv = BASINS.d[k];
+    const cl = CLIMATE.il[d.provKey], dz = (y.el - (PROV_BY_KEY.get(d.provKey)?.elev ?? d.elev ?? 0)) * 0.0065, hv = BASINS.d[k];
     const ent = Object.assign({}, d, { hv }), p = hourlyRain(y), u = upstreamRain(hv, y, Y), nb = nearbyRain(Y, ck, y);
     const row = { k, flood: 0, frost: 0, wind: 0, days: 0 };
     for (let i = 2; i < y.tmin.length - 1; i++) {
@@ -55,6 +55,7 @@ export async function validateYear() {
     }
     per.push(row);
   }
+  if (per.length < Math.min(20, Y.ilce.length)) return null; // örnek daha tamamlanmadı; birkaç ilçeden yıllık oran çıkarılmaz
   return { cnt, n: per.length, per, gun: Y.gun };
 }
 

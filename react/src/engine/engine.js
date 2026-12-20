@@ -1,5 +1,8 @@
 // Risk motoru: yalnız hesap, ekranla bağı yok. Eşikler MGM, NOAA, EPA ve DSÖ sınıflarıdır.
+import { EN, L, low, n1, clock } from "../core/i18n.js";
+
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const r1 = v => Math.round(v * 10) / 10; // toFixed'ten çok daha hızlı
 const nrm = (v, a, b) => clamp((v - a) / (b - a || 1));
 // Eşik tablosunda doğrusal ara değer: [[x, y], …]
 const interp = (tb, x) => {
@@ -35,23 +38,23 @@ const normProv = s => { const k = normName(s).replace(/ili$|il$|province$/, "");
 const normMah = s => normName(s).replace(/(mahallesi|mahalle|mah|koyu|koy)$/, "");
 
 const HAZARDS = [
-  { k: "flood", n: "Yağış & Sel Riski", short: "Sel" },
-  { k: "heat",  n: "Aşırı Sıcak / Sağlık", short: "Sıcak" },
-  { k: "wind",  n: "Fırtına / Rüzgâr", short: "Rüzgâr" },
-  { k: "frost", n: "Don / Buzlanma", short: "Don" },
-  { k: "aq",    n: "Hava Kirliliği (PM2.5)", short: "Hava kirliliği" },
-  { k: "hail",  n: "Dolu / Konvektif", short: "Dolu" }
+  { k: "flood", n: L("Yağış & Sel Riski", "Rain & flood risk"), short: L("Sel", "Flood") },
+  { k: "heat",  n: L("Aşırı Sıcak / Sağlık", "Extreme heat / health"), short: L("Sıcak", "Heat") },
+  { k: "wind",  n: L("Fırtına / Rüzgâr", "Storm / wind"), short: L("Rüzgâr", "Wind") },
+  { k: "frost", n: L("Don / Buzlanma", "Frost / ice"), short: L("Don", "Frost") },
+  { k: "aq",    n: L("Hava Kirliliği (PM2.5)", "Air pollution (PM2.5)"), short: L("Hava kirliliği", "Air pollution") },
+  { k: "hail",  n: L("Gök gürültülü fırtına / dolu", "Thunderstorm / hail"), short: L("Yıldırım", "Lightning") }
 ];
 
 const MISSING_COLOR = "#9ca3af";
-const MISSING_CLASS = { t: null, n: "Veri yok", short: "Veri yok", c: MISSING_COLOR, txt: "#1f2937" };
+const MISSING_CLASS = { t: null, n: L("Veri yok", "No data"), short: L("Veri yok", "No data"), c: MISSING_COLOR, txt: "#1f2937" };
 
 const RISK_CLASSES = [
-  { t: 0,  n: "Çok Düşük", short: "Normal",    c: "#5eb07a", txt: "#0d2917" },
-  { t: 20, n: "Düşük",     short: "Dikkat",    c: "#eab308", txt: "#2b2000" },
-  { t: 40, n: "Orta",      short: "Hazırlık",  c: "#f97316", txt: "#2e1000" },
-  { t: 60, n: "Yüksek",    short: "Yüksek",    c: "#dc2626", txt: "#ffffff" },
-  { t: 80, n: "Çok Yüksek",short: "Acil",      c: "#881337", txt: "#ffffff" }
+  { t: 0,  n: L("Çok Düşük", "Very Low"), short: L("Normal", "Normal"),    c: "#5eb07a", txt: "#0d2917" },
+  { t: 20, n: L("Düşük", "Low"),     short: L("Dikkat", "Watch"),    c: "#eab308", txt: "#2b2000" },
+  { t: 40, n: L("Orta", "Moderate"),      short: L("Hazırlık", "Prepare"),  c: "#f97316", txt: "#2e1000" },
+  { t: 60, n: L("Yüksek", "High"),    short: L("Yüksek", "High"),    c: "#dc2626", txt: "#ffffff" },
+  { t: 80, n: L("Çok Yüksek", "Very High"),short: L("Acil", "Emergency"),      c: "#881337", txt: "#ffffff" }
 ];
 
 const riskClass = r => {
@@ -60,6 +63,8 @@ const riskClass = r => {
   for (const x of RISK_CLASSES) if (r >= x.t) c = x;
   return c;
 };
+// Ekranda görünen tam sayı: yuvarlama puanı bir üst sınıfa taşımaz (79,6 L("Yüksek", "High")tir, 80 diye yazılmaz)
+const shown = r => r == null || !Number.isFinite(r) ? null : riskClass(Math.round(r)) === riskClass(r) ? Math.round(r) : Math.floor(r);
 const riskLevel4 = r => r >= 60 ? 3 : r >= 40 ? 2 : r >= 20 ? 1 : 0;
 
 // Varsayılan Aiolus v2.0 parametreleri (Algoritma sekmesinden canlı değiştirilebilir)
@@ -78,7 +83,7 @@ const DEFAULT_CFG = {
 
 // --- 1. Ulusal Sabit Ölçekli Maruziyet E in [0,1] (TÜİK ADNKS) ---
 function exposureE(pop, areaKm2) {
-  const p = Math.max(100, Number(pop) || 1000);
+  const p = Math.max(100, pop == null || isNaN(pop) ? 1000 : Number(pop));
   const a = Math.max(0.05, Number(areaKm2) || 10);
   const dens = p / a;
   const eDens = clamp((Math.log10(Math.max(dens, 10)) - 1) / 3.602); // 10 -> 40,000 kişi/km²
@@ -90,12 +95,12 @@ function exposureE(pop, areaKm2) {
 function imperviousness(entity) {
   if (entity.impOverride != null && !isNaN(entity.impOverride)) {
     const v = entity.impOverride > 1 ? entity.impOverride / 100 : entity.impOverride;
-    return { val: clamp(v), src: "CSV/Kesin" };
+    return { val: clamp(v), src: L("Yüklenen CSV", "Uploaded CSV") };
   }
   const e = exposureE(entity.pop, entity.area);
   const areaFactor = 1 - nrm(Math.log10(Math.max(entity.area || 50, 0.05)), -1, 3.2);
   const val = clamp(0.10 + 0.58 * e + 0.22 * areaFactor);
-  return { val, src: "Vekil (yoğunluk)" };
+  return { val, src: L("Vekil (yoğunluk)", "Proxy (density)") };
 }
 
 // --- 2. Türkiye Geneli TÜİK Demografik & Sosyoekonomik Kırılganlık V_h in [0,1] ---
@@ -149,7 +154,7 @@ function vulnerabilityV(entity, hazardKey = "general") {
   return {
     val,
     parts,
-    src: entity.vSrc || "Kaynak belirtilmedi"
+    src: entity.vSrc || L("Kaynak belirtilmedi", "Source not given")
   };
 }
 
@@ -238,8 +243,8 @@ function computeFloodSeries(entity, rainObj, cfg = DEFAULT_CFG) {
     // 2) Kent seli: kısa süreli şiddet drenajı aşarsa
     const hUrban = imp * interp(SCALE.drain, Math.max(p / cfg.dcap, roll(cP, t, 3) / (2 * cfg.dcap)));
     const h = clamp(Math.max(hBasin, hUrban) + 0.25 * Math.min(hBasin, hUrban));
-    const fi = +(h * 100).toFixed(1), k = t - ni;
-    const pt = { t, k, p: +p.toFixed(1), h, fi, r12: +l12.toFixed(1), r24: +l24.toFixed(1), n12: +nb12.toFixed(1), u12: +roll(cU, t, 12).toFixed(1), rel: rec ? l24 / rec : null, c: +c.toFixed(2), urban: hUrban > hBasin };
+    const fi = r1(h * 100), k = t - ni;
+    const pt = { t, k, p: r1(p), h, fi, r12: r1(l12), r24: r1(l24), n12: r1(nb12), u12: r1(roll(cU, t, 12)), rel: rec ? l24 / rec : null, c: Math.round(c * 100) / 100, urban: hUrban > hBasin };
     ser.push(pt);
     if (!mx || h > mx.h) mx = pt;
     if (p > pk.p) pk = { p: pt.p, t, k };
@@ -297,8 +302,8 @@ function computeHeat(entity, wx, cfg = DEFAULT_CFG) {
       const br = cfg.breeze * 2.0 * Math.exp(-cst / 2.2) * dayw;
       const Tm = wx.hT[h] - 0.0065 * dz + uhi - br;
       const RH = clamp(wx.hRH[h] - 5 * imp + 8 * Math.exp(-cst / 2.2) * dayw, 8, 98);
-      TT.push(+Tm.toFixed(1));
-      HI.push(+heatIndexC(Tm, RH).toFixed(1));
+      TT.push(r1(Tm));
+      HI.push(r1(heatIndexC(Tm, RH)));
     }
     const daily = [];
     let streak = 0;
@@ -331,15 +336,21 @@ function computeHeat(entity, wx, cfg = DEFAULT_CFG) {
 }
 
 // --- 6. Tam Risk Değerlendirmesi (Aiolus v2.0) ---
-function evaluateEntity(entity, wx, rainObj, cfg = DEFAULT_CFG, hourIdx = null) {
-  const E = exposureE(entity.pop, entity.area);
-  const vFlood = vulnerabilityV(entity, "flood");
-  const vHeat  = vulnerabilityV(entity, "heat");
-  const vGen   = vulnerabilityV(entity, "general");
-  const topo   = computeTWI(entity.slope, entity.rel, entity.acc, entity.basin);
+// base: aynı yerin 48 saatlik sonucu. Saat değişince yağış ve sıcaklık serileri yeniden hesaplanmaz.
+function evaluateEntity(entity, wx, rainObj, cfg = DEFAULT_CFG, hourIdx = null, base = null) {
+  const E = base ? base.E : exposureE(entity.pop, entity.area);
+  const vFlood = base ? base.vFlood : vulnerabilityV(entity, "flood");
+  const vHeat  = base ? base.vHeat : vulnerabilityV(entity, "heat");
+  const vGen   = base ? base.V : vulnerabilityV(entity, "general");
+  const topo   = base ? base.topo : computeTWI(entity.slope, entity.rel, entity.acc, entity.basin);
 
-  const flood = computeFloodSeries(entity, rainObj, cfg);
-  const heat  = computeHeat(entity, wx, cfg);
+  let flood = base ? base.flood : computeFloodSeries(entity, rainObj, cfg);
+  let heat  = base ? base.heat : computeHeat(entity, wx, cfg);
+  // Tek bir saat seçiliyse gerekçe de o saatin değerlerini anlatır
+  if (hourIdx != null) {
+    if (flood) flood = Object.assign({}, flood, { now: flood.ser[Math.min(hourIdx, flood.ser.length - 1)] });
+    if (heat && heat.HI) heat = Object.assign({}, heat, { hiNow: heat.HI[Math.min(heat.h0 + hourIdx, heat.HI.length - 1)] });
+  }
 
   // Sürekli Tehlike Şiddetleri H in [0, 1]
   const H = {
@@ -362,7 +373,7 @@ function evaluateEntity(entity, wx, rainObj, cfg = DEFAULT_CFG, hourIdx = null) 
   const calcR = (hVal, vVal, tVal) => {
     if (hVal <= 0.001) return 0;
     const ev = clamp((cfg.wE * E + cfg.wV * vVal + cfg.wT * tVal) / wSum);
-    return +Math.min(100, 100 * clamp(hVal) * (1 + cfg.alpha * (2 * ev - 1))).toFixed(1);
+    return r1(Math.min(100, 100 * clamp(hVal) * (1 + cfg.alpha * (2 * ev - 1))));
   };
 
   const R = {
@@ -376,44 +387,43 @@ function evaluateEntity(entity, wx, rainObj, cfg = DEFAULT_CFG, hourIdx = null) 
 
   const { composite, dominant } = combine(R);
 
-  return { E, V: vGen, vFlood, vHeat, topo, H, R, composite, dominant, flood, heat };
+  return { E, V: vGen, vFlood, vHeat, topo, H, R, composite, dominant, flood, heat, hour: hourIdx };
 }
 
-// Bileşik risk: en yüksek tehlike + ikinci tehlike için küçük pay
+// Bütün tehlikeler görünümü: en yüksek tehlikenin puanı (başka ek yok; harita ile kart aynı sınıfı gösterir)
 function combine(R) {
   const order = Object.keys(R).filter(k => R[k] != null).sort((a, b) => R[b] - R[a]);
   if (!order.length) return { composite: null, dominant: "flood" };
-  const a = R[order[0]], b = order.length > 1 ? R[order[1]] : 0;
-  return { composite: +(a + 0.15 * (100 - a) * b / 100).toFixed(1), dominant: order[0] };
+  return { composite: R[order[0]], dominant: order[0] };
 }
 
 // --- 7. Kişisel Risk Profili & Eylem Planı ---
 // Artışlar yayımlanmış bir ölçek değil, ekibin varsayımıdır (README: "Bilinen sınırlar").
 const AGE_FACTORS = [
-  { k: "0-4",   l: "0–4 yaş (bebek / küçük çocuk)", d: { flood: 0.20, heat: 0.25, frost: 0.25, aq: 0.30, wind: 0.10 } },
-  { k: "5-17",  l: "5–17 yaş (çocuk / genç)",       d: { flood: 0.10, heat: 0.05, frost: 0.05, aq: 0.15, wind: 0.05 } },
-  { k: "18-64", l: "18–64 yaş (yetişkin)",          d: {} },
-  { k: "65-74", l: "65–74 yaş",                     d: { flood: 0.20, heat: 0.25, frost: 0.25, aq: 0.25, wind: 0.15 } },
-  { k: "75+",   l: "75 yaş ve üzeri",               d: { flood: 0.35, heat: 0.45, frost: 0.40, aq: 0.35, wind: 0.25 } }
+  { k: "0-4",   l: L("0–4 yaş (bebek / küçük çocuk)", "Age 0–4 (infant / toddler)"), d: { flood: 0.20, heat: 0.25, frost: 0.25, aq: 0.30, wind: 0.10 } },
+  { k: "5-17",  l: L("5–17 yaş (çocuk / genç)", "Age 5–17 (child / teen)"),       d: { flood: 0.10, heat: 0.05, frost: 0.05, aq: 0.15, wind: 0.05 } },
+  { k: "18-64", l: L("18–64 yaş (yetişkin)", "Age 18–64 (adult)"),          d: {} },
+  { k: "65-74", l: L("65–74 yaş", "Age 65–74"),                     d: { flood: 0.20, heat: 0.25, frost: 0.25, aq: 0.25, wind: 0.15 } },
+  { k: "75+",   l: L("75 yaş ve üzeri", "Age 75 and over"),               d: { flood: 0.35, heat: 0.45, frost: 0.40, aq: 0.35, wind: 0.25 } }
 ];
 
 const FLOOD_FLAGS = [
-  { k: "base",   d: { flood: 0.40 }, icon: "🏠", l: "Bodrum veya zemin katta oturuyorum", desc: "Su baskını ve elektrik kaçağı riski yüksek" },
-  { k: "stream", d: { flood: 0.40 }, icon: "🌊", l: "Dere, kanal veya taşkın yatağına yakınım", desc: "Ani taşkın ve sel akışı güzergâhı" },
-  { k: "car",    d: { flood: 0.20, wind: 0.10, frost: 0.15 }, icon: "🚗", l: "Her gün araç veya motosiklet kullanıyorum", desc: "Su basan alt geçit, buzlanma ve yan rüzgâr" },
-  { k: "stove",  d: { frost: 0.30, wind: 0.20 }, icon: "🔥", l: "Soba veya bacalı ısıtıcı kullanıyorum", desc: "Soğukta ve lodosta karbonmonoksit zehirlenmesi riski" },
-  { k: "mob",    d: { flood: 0.30, heat: 0.15, frost: 0.15, wind: 0.15 }, icon: "♿", l: "Hareket kısıtlılığı / bakım gereksinimi var", desc: "Tahliye için önceden destek planı gerekir" },
-  { k: "kids",   d: { flood: 0.15, aq: 0.10 }, icon: "👶", l: "Evde bebek, çocuk veya yaşlı birey var", desc: "Hızlı hazırlık ve ek takip gerekir" },
-  { k: "alone",  d: { flood: 0.15, heat: 0.15, frost: 0.15, wind: 0.05 }, icon: "👤", l: "Yalnız yaşıyorum", desc: "Acil durumda haberleşme desteği kritik" }
+  { k: "base",   d: { flood: 0.40 }, icon: "🏠", l: L("Bodrum veya zemin katta oturuyorum", "I live in a basement or on the ground floor"), desc: L("Su baskını ve elektrik kaçağı riski yüksek", "Higher risk of flooding and electric shock") },
+  { k: "stream", d: { flood: 0.40 }, icon: "🌊", l: L("Dere, kanal veya taşkın yatağına yakınım", "I am near a stream, canal or floodplain"), desc: L("Ani taşkın ve sel akışı güzergâhı", "Path of flash floods") },
+  { k: "car",    d: { flood: 0.20, wind: 0.10, frost: 0.15 }, icon: "🚗", l: L("Her gün araç veya motosiklet kullanıyorum", "I drive or ride a motorcycle every day"), desc: L("Su basan alt geçit, buzlanma ve yan rüzgâr", "Flooded underpasses, ice and crosswinds") },
+  { k: "stove",  d: { frost: 0.30, wind: 0.20 }, icon: "🔥", l: L("Soba veya bacalı ısıtıcı kullanıyorum", "I use a stove or flued heater"), desc: L("Soğukta ve lodosta karbonmonoksit zehirlenmesi riski", "Carbon monoxide risk in cold and strong southerly wind") },
+  { k: "mob",    d: { flood: 0.30, heat: 0.15, frost: 0.15, wind: 0.15 }, icon: "♿", l: L("Hareket kısıtlılığı / bakım gereksinimi var", "Limited mobility / needs care"), desc: L("Tahliye için önceden destek planı gerekir", "Needs an evacuation support plan") },
+  { k: "kids",   d: { flood: 0.15, aq: 0.10 }, icon: "👶", l: L("Evde bebek, çocuk veya yaşlı birey var", "There is a baby, child or older person at home"), desc: L("Hızlı hazırlık ve ek takip gerekir", "Needs quick preparation and extra care") },
+  { k: "alone",  d: { flood: 0.15, heat: 0.15, frost: 0.15, wind: 0.05 }, icon: "👤", l: L("Yalnız yaşıyorum", "I live alone"), desc: L("Acil durumda haberleşme desteği kritik", "Someone to contact in an emergency is critical") }
 ];
 
 const HEAT_FLAGS = [
-  { k: "chr",    d: { heat: 0.30, aq: 0.40, frost: 0.25 }, icon: "❤️", l: "Kronik hastalık (kalp, solunum, böbrek, diyabet)", desc: "Sıcağa, soğuğa ve hava kirliliğine yüksek duyarlılık" },
-  { k: "nocool", d: { heat: 0.30 }, icon: "❄️", l: "Evde klima veya etkin serinletme yok", desc: "İç ortam sıcaklığı gece düşmeyebilir" },
-  { k: "out",    d: { heat: 0.35, aq: 0.25, frost: 0.25, wind: 0.25 }, icon: "☀️", l: "Açık havada çalışıyor veya spor yapıyorum", desc: "Hava koşullarına uzun süre doğrudan maruz kalma" },
-  { k: "meds",   d: { heat: 0.15 }, icon: "💊", l: "Tansiyon, idrar söktürücü veya düzenli ilaç", desc: "Sıvı dengesi bozulmasına yatkınlık" },
-  { k: "preg",   d: { heat: 0.20, aq: 0.20 }, icon: "🤰", l: "Gebelik durumu", desc: "Aşırı sıcakta erken yorgunluk ve sıvı kaybı" },
-  { k: "top",    d: { heat: 0.15, wind: 0.10 }, icon: "🏢", l: "Çatı katı / yalıtımsız üst kat", desc: "Gündüz ısınma, gece ısı tutma; fırtınada çatı hasarı" }
+  { k: "chr",    d: { heat: 0.30, aq: 0.40, frost: 0.25 }, icon: "❤️", l: L("Kronik hastalık (kalp, solunum, böbrek, diyabet)", "Chronic illness (heart, lung, kidney, diabetes)"), desc: L("Sıcağa, soğuğa ve hava kirliliğine yüksek duyarlılık", "High sensitivity to heat, cold and air pollution") },
+  { k: "nocool", d: { heat: 0.30 }, icon: "❄️", l: L("Evde klima veya etkin serinletme yok", "No air conditioning or effective cooling at home"), desc: L("İç ortam sıcaklığı gece düşmeyebilir", "Indoor temperature may not drop at night") },
+  { k: "out",    d: { heat: 0.35, aq: 0.25, frost: 0.25, wind: 0.25 }, icon: "☀️", l: L("Açık havada çalışıyor veya spor yapıyorum", "I work or exercise outdoors"), desc: L("Hava koşullarına uzun süre doğrudan maruz kalma", "Long direct exposure to the weather") },
+  { k: "meds",   d: { heat: 0.15 }, icon: "💊", l: L("Tansiyon, idrar söktürücü veya düzenli ilaç", "Blood pressure, diuretic or regular medication"), desc: L("Sıvı dengesi bozulmasına yatkınlık", "More prone to dehydration") },
+  { k: "preg",   d: { heat: 0.20, aq: 0.20 }, icon: "🤰", l: L("Gebelik durumu", "Pregnant"), desc: L("Aşırı sıcakta erken yorgunluk ve sıvı kaybı", "Early fatigue and fluid loss in extreme heat") },
+  { k: "top",    d: { heat: 0.15, wind: 0.10 }, icon: "🏢", l: L("Çatı katı / yalıtımsız üst kat", "Attic / uninsulated top floor"), desc: L("Gündüz ısınma, gece ısı tutma; fırtınada çatı hasarı", "Heats up by day, holds heat at night; roof damage in storms") }
 ];
 
 function personalMultiplier(profile, hazardKey = "flood") {
@@ -434,108 +444,115 @@ function personalRisk(baseRisk, profile, hazardKey = "flood") {
 // Sel/sıcak maddeleri özgün metindir. Rüzgâr: MGM ve AFAD'ın basında yer alan fırtına uyarıları;
 // don: İl Sağlık Müdürlüklerinin soba-baca uyarıları; hava kirliliği: göğüs hastalıkları hekimlerinin önerileri.
 const LOW_TXT = {
-  flood: "Tahmin modeline göre önümüzdeki 48 saatte bu konum için belirgin sel riski görünmüyor.",
-  heat: "Tahmin modeline göre önümüzdeki 48 saatte belirgin sıcak riski görünmüyor. Düzenli su tüketin.",
-  wind: "Tahmin modeline göre önümüzdeki 48 saatte belirgin fırtına riski görünmüyor.",
-  frost: "Tahmin modeline göre önümüzdeki 48 saatte belirgin don riski görünmüyor.",
-  aq: "Hava kirliliği tahmini belirgin bir risk göstermiyor.",
-  hail: "Tahmin modelinde belirgin dolu veya gök gürültülü fırtına riski görünmüyor."
+  flood: L("Tahmin modeline göre önümüzdeki 48 saatte bu konum için belirgin sel riski görünmüyor.", "The forecast shows no significant flood risk here in the next 48 hours."),
+  heat: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin sıcak riski görünmüyor. Düzenli su tüketin.", "The forecast shows no significant heat risk in the next 48 hours. Drink water regularly."),
+  wind: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin fırtına riski görünmüyor.", "The forecast shows no significant storm risk in the next 48 hours."),
+  frost: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin don riski görünmüyor.", "The forecast shows no significant frost risk in the next 48 hours."),
+  aq: L("Hava kirliliği tahmini belirgin bir risk göstermiyor.", "The air quality forecast shows no significant risk."),
+  hail: L("Tahmin modelinde belirgin gök gürültülü fırtına veya dolu riski görünmüyor.", "The forecast shows no significant thunderstorm or hail risk.")
 };
-const OFFICIAL_TXT = "Bu bir model tahminidir. Resmî uyarılar için MGM ve AFAD duyurularını izleyin.";
+const OFFICIAL_TXT = L("Bu bir tahmindir; yer, saat ve şiddet değişebilir. Resmî uyarılar için MGM ve AFAD duyurularını izleyin.", "This is a forecast; place, time and severity can change. For official warnings, follow MGM and AFAD announcements.");
 
 // Türkiye dışında MGM/AFAD ve 112 yerine yerel kurum ve numara
-function buildActions(hazardKey, lv, profile, inTR = true) {
-  const acts = actionsFor(hazardKey, lv, profile);
-  return inTR ? acts : acts.map(a => a.replace("MGM ve AFAD duyurularını", "yerel resmî kurumların duyurularını").replace("112'yi arayın", "yerel acil numarayı arayın"));
+function buildActions(hazardKey, lv, profile, inTR = true, oneHour = false) {
+  let acts = actionsFor(hazardKey, lv, profile);
+  if (oneHour) acts = acts.map(a => a.replace(L("önümüzdeki 48 saatte", "in the next 48 hours"), L("seçilen saatte", "at the selected hour")));
+  return inTR ? acts : acts.map(a => EN ? a.replace("MGM and AFAD announcements", "your local authorities").replace("call 112", "call your local emergency number")
+    : a.replace("MGM ve AFAD duyurularını", "yerel kurumların duyurularını").replace("112'yi arayın", "yerel acil numarayı arayın"));
 }
 
 function actionsFor(hazardKey, lv, profile) {
-  if (lv == null) return ["Bu konum için risk hesaplanamadı; MGM ve AFAD duyurularını izleyin."];
+  if (lv == null) return [L("Bu konum için risk hesaplanamadı; MGM ve AFAD duyurularını izleyin.", "Risk could not be calculated for this place; follow MGM and AFAD announcements.")];
   const fF = new Set(profile.floodF || []), hF = new Set(profile.heatF || []);
   const elderly = profile.age === "65-74" || profile.age === "75+";
   if (lv === 0) return [LOW_TXT[hazardKey] || LOW_TXT.flood, OFFICIAL_TXT];
   const A = [];
   if (hazardKey === "heat") {
-    A.push("11.00–17.00 arasında doğrudan güneşten kaçının; açık renkli, bol giysiler tercih edin.");
-    A.push("Susamayı beklemeden düzenli su için; aşırı kafein ve şekerli içecekleri sınırlayın.");
-    if (hF.has("chr") || hF.has("meds")) A.push("Düzenli ilaçlarınızı hekiminize danışmadan değiştirmeyin; serin ortamda dinlenin.");
-    if (hF.has("nocool") || hF.has("top")) A.push("En sıcak saatlerde klimalı kamu binası, kütüphane veya serin bir mekânda bulunun.");
-    if (hF.has("out")) A.push("Açık hava işlerini sabah erken saatlere kaydırın; saatte bir gölgede mola verin.");
-    if (elderly || fF.has("alone")) A.push("Gün içinde bir yakınınızın sizi telefonla aramasını veya kontrol etmesini sağlayın.");
+    A.push(L("11.00–17.00 arasında doğrudan güneşten kaçının; açık renkli, bol giysiler tercih edin.", "Stay out of direct sun between 11:00 and 17:00; wear light, loose clothing."));
+    A.push(L("Susamayı beklemeden düzenli su için; aşırı kafein ve şekerli içecekleri sınırlayın.", "Drink water regularly before you feel thirsty; limit caffeine and sugary drinks."));
+    if (hF.has("chr") || hF.has("meds")) A.push(L("Düzenli ilaçlarınızı hekiminize danışmadan değiştirmeyin; serin ortamda dinlenin.", "Do not change regular medication without asking your doctor; rest somewhere cool."));
+    if (hF.has("nocool") || hF.has("top")) A.push(L("En sıcak saatlerde klimalı kamu binası, kütüphane veya serin bir mekânda bulunun.", "Spend the hottest hours in an air-conditioned public building, library or cool place."));
+    if (hF.has("out")) A.push(L("Açık hava işlerini sabah erken saatlere kaydırın; saatte bir gölgede mola verin.", "Move outdoor work to early morning; take a break in the shade every hour."));
+    if (elderly || fF.has("alone")) A.push(L("Gün içinde bir yakınınızın sizi telefonla aramasını veya kontrol etmesini sağlayın.", "Ask someone close to call or check on you during the day."));
   } else if (hazardKey === "wind") {
-    A.push("Balkon ve çatıdaki sabit olmayan eşyaları içeri alın veya bağlayın; kapı ve pencereleri kapatın.");
-    A.push("Ağaç, direk ve duvarların yanında durmayın; kopmuş veya sallanan elektrik kablolarına dokunmayın.");
-    A.push("Baca gazı zehirlenmesine karşı, özellikle lodosta soba ve bacalı ısıtıcı yakmayın.");
-    if (fF.has("mob") || elderly) A.push("Zorunlu değilse dışarı çıkmayın; bir yakınınızla haberleşme planı yapın.");
+    A.push(L("Balkon ve çatıdaki sabit olmayan eşyaları içeri alın veya bağlayın; kapı ve pencereleri kapatın.", "Bring in or tie down loose items on balconies and roofs; close doors and windows."));
+    A.push(L("Ağaç, direk ve duvarların yanında durmayın; kopmuş veya sallanan elektrik kablolarına dokunmayın.", "Stay away from trees, poles and walls; do not touch fallen or swinging power lines."));
+    A.push(L("Baca gazı zehirlenmesine karşı, özellikle lodosta soba ve bacalı ısıtıcı yakmayın.", "To avoid carbon monoxide poisoning, do not light stoves or flued heaters, especially in strong southerly wind."));
+    if (fF.has("mob") || elderly) A.push(L("Zorunlu değilse dışarı çıkmayın; bir yakınınızla haberleşme planı yapın.", "Stay indoors unless you must go out; agree on a contact plan with someone close."));
   } else if (hazardKey === "frost") {
-    A.push("Yol ve kaldırımlarda buzlanmaya dikkat edin; zorunlu değilse gece ve sabah erken yola çıkmayın.");
-    if (elderly || hF.has("chr")) A.push("Evi sıcak tutun; kalp veya akciğer hastasıysanız soğuk saatlerde dışarı çıkmayın.");
-    A.push("Soba ve bacalı ısıtıcı kullanılan odada havalandırmayı kapatmayın; yatmadan önce sobaya yakıt eklemeyin.");
-    A.push("Baş ağrısı, baş dönmesi veya bulantı olursa ortamı havalandırıp dışarı çıkın ve 112'yi arayın.");
-    if (fF.has("alone")) A.push("Gün içinde bir yakınınızın sizi aramasını sağlayın.");
+    A.push(L("Yol ve kaldırımlarda buzlanmaya dikkat edin; zorunlu değilse gece ve sabah erken yola çıkmayın.", "Watch for ice on roads and pavements; avoid travelling at night and early morning unless necessary."));
+    if (elderly || hF.has("chr")) A.push(L("Evi sıcak tutun; kalp veya akciğer hastasıysanız soğuk saatlerde dışarı çıkmayın.", "Keep your home warm; if you have heart or lung disease, stay in during the cold hours."));
+    A.push(L("Soba ve bacalı ısıtıcı kullanılan odada havalandırmayı kapatmayın; yatmadan önce sobaya yakıt eklemeyin.", "Keep ventilation open in rooms with a stove or flued heater; do not add fuel before going to bed."));
+    A.push(L("Baş ağrısı, baş dönmesi veya bulantı olursa ortamı havalandırıp dışarı çıkın ve 112'yi arayın.", "If you get a headache, dizziness or nausea, air the room, go outside and call 112."));
+    if (fF.has("alone")) A.push(L("Gün içinde bir yakınınızın sizi aramasını sağlayın.", "Ask someone close to call you during the day."));
   } else if (hazardKey === "aq") {
-    A.push("Açık havada yoğun fiziksel aktiviteyi azaltın; trafiğin yoğun olduğu yerlerden uzak durun.");
-    if (hF.has("chr")) A.push("Astım, KOAH veya kalp hastasıysanız mümkünse dışarı çıkmayın; ilaçlarınızı yanınızda bulundurun.");
-    A.push("Nefes darlığı veya göğüs ağrısı olursa 112'yi arayın.");
+    A.push(L("Açık havada yoğun fiziksel aktiviteyi azaltın; trafiğin yoğun olduğu yerlerden uzak durun.", "Cut down on intense outdoor activity; stay away from heavy traffic."));
+    if (hF.has("chr")) A.push(L("Astım, KOAH veya kalp hastasıysanız mümkünse dışarı çıkmayın; ilaçlarınızı yanınızda bulundurun.", "If you have asthma, COPD or heart disease, stay in if you can; keep your medication with you."));
+    A.push(L("Nefes darlığı veya göğüs ağrısı olursa 112'yi arayın.", "If you have trouble breathing or chest pain, call 112."));
   } else if (hazardKey === "hail") {
-    A.push("Gök gürültülü fırtınada açık alanda ve ağaç altında beklemeyin; kapalı bir yere girin.");
-    A.push("Aracınızı mümkünse kapalı alana alın; balkondaki eşyaları toplayın.");
+    A.push(L("Gök gürültülü fırtınada açık alanda ve ağaç altında beklemeyin; kapalı bir yere girin.", "Do not wait in the open or under trees in a thunderstorm; go indoors."));
+    A.push(L("Aracınızı mümkünse kapalı alana alın; balkondaki eşyaları toplayın.", "Park under cover if you can; clear items from the balcony."));
   } else {
-    A.push("Su birikmiş alt geçitlere, dere yataklarına ve akan suya kesinlikle girmeyin (30 cm akan su aracı sürükleyebilir).");
-    A.push("Önemli belge, ilaç ve elektronik cihazları yüksek raflara veya üst kata alın; telefonunuzu tam şarj edin.");
-    if (fF.has("base")) A.push("Bodrum veya zemin katta su yükselirse beklemeden üst kata çıkın; su basan yerde elektrik panosuna dokunmayın.");
-    if (fF.has("stream")) A.push("Dere ve kanal kenarındaki araçlarınızı yüksek bir alana çekin; yağış sırasında kıyıda beklemeyin.");
-    if (fF.has("car")) A.push("Kuvvetli yağış sırasında yolculuğunuzu erteleyin; alt geçitsiz alternatif rota kullanın.");
-    if (fF.has("mob") || fF.has("kids")) A.push("Tahliye gereksinimine karşı bir yakınınız veya komşunuzla şimdiden iletişim planı oluşturun.");
-    if (fF.has("alone")) A.push("Acil durum bilgisini paylaşacağınız bir yakınınıza konumunuzu bildirin.");
+    A.push(L("Su birikmiş alt geçitlere, dere yataklarına ve akan suya kesinlikle girmeyin (30 cm akan su aracı sürükleyebilir).", "Never enter flooded underpasses, stream beds or moving water (30 cm of moving water can carry a car)."));
+    A.push(L("Önemli belge, ilaç ve elektronik cihazları yüksek raflara veya üst kata alın; telefonunuzu tam şarj edin.", "Move important documents, medicine and electronics to high shelves or upstairs; fully charge your phone."));
+    if (fF.has("base")) A.push(L("Bodrum veya zemin katta su yükselirse beklemeden üst kata çıkın; su basan yerde elektrik panosuna dokunmayın.", "If water rises in a basement or ground floor, go upstairs at once; do not touch the electrical panel in a flooded area."));
+    if (fF.has("stream")) A.push(L("Dere ve kanal kenarındaki araçlarınızı yüksek bir alana çekin; yağış sırasında kıyıda beklemeyin.", "Move vehicles parked near streams and canals to higher ground; do not wait on the banks while it rains."));
+    if (fF.has("car")) A.push(L("Kuvvetli yağış sırasında yolculuğunuzu erteleyin; alt geçitsiz alternatif rota kullanın.", "Postpone travel during heavy rain; choose a route without underpasses."));
+    if (fF.has("mob") || fF.has("kids")) A.push(L("Tahliye gereksinimine karşı bir yakınınız veya komşunuzla şimdiden iletişim planı oluşturun.", "Agree on a contact plan now with a relative or neighbour in case you need to evacuate."));
+    if (fF.has("alone")) A.push(L("Acil durum bilgisini paylaşacağınız bir yakınınıza konumunuzu bildirin.", "Tell someone close where you are and how to reach you in an emergency."));
   }
   A.push(OFFICIAL_TXT);
   return A;
 }
 
 // MGM sınıf adları
-const rainClass = mm => mm > 100 ? "Aşırı yağış" : mm > 75 ? "Şiddetli yağış" : mm > 50 ? "Çok kuvvetli yağış" : mm > 20 ? "Kuvvetli yağış" : mm > 5 ? "Orta kuvvette yağış" : "Hafif yağış";
-const gustClass = g => g >= 89 ? "Tam fırtına" : g >= 75 ? "Kuvvetli fırtına" : g >= 62 ? "Fırtına" : g >= 39 ? "Kuvvetli rüzgâr" : "Rüzgâr";
+const rainClass = mm => mm > 100 ? L("Aşırı yağış", "Extreme rain") : mm > 75 ? L("Şiddetli yağış", "Violent rain") : mm > 50 ? L("Çok kuvvetli yağış", "Very heavy rain") : mm > 20 ? L("Kuvvetli yağış", "Heavy rain") : mm > 5 ? L("Orta kuvvette yağış", "Moderate rain") : L("Hafif yağış", "Light rain");
+const gustClass = g => g >= 89 ? L("Tam fırtına", "Full storm") : g >= 75 ? L("Kuvvetli fırtına", "Severe gale") : g >= 62 ? L("Fırtına", "Gale") : g >= 39 ? L("Kuvvetli rüzgâr", "Strong wind") : L("Rüzgâr", "Wind");
+
+const stormName = wc => wc >= 96 && wc < 100 ? L("Dolu yağabilecek gök gürültülü fırtına", "Thunderstorm with possible hail") : L("Gök gürültülü fırtına", "Thunderstorm");
 
 // Puanın gerekçesi: kullanıcıya gösterilen kısa maddeler
 function whyHazard(ev, hz) {
-  const n1 = v => (+v).toLocaleString("tr-TR", { maximumFractionDigits: 1 });
-  const wx = ev.wx || {}, out = [];
+  const wx = ev.wx || {}, out = [], win = ev.hour == null;
   if (hz === "flood" && ev.flood) {
-    const m = ev.flood.mx;
-    out.push(`12 saatte ${n1(m.r12)} mm yağış: ${m.r12 < 1 ? "MGM'nin en düşük sınıfının altında" : `MGM sınıfı “${rainClass(m.r12).toLocaleLowerCase("tr")}”`}`);
-    if (m.rel >= 0.25) out.push(`24 saatlik yağış, ilin ölçülmüş günlük rekorunun %${Math.round(m.rel * 100)}'i kadar`);
-    if (m.u12 >= 5 && ev.entity && ev.entity.hv && ev.entity.hv[1] >= 50) out.push(`Suyun toplandığı yukarı havzada (${n1(ev.entity.hv[1])} km²) 12 saatte ${n1(m.u12)} mm`);
-    if (m.n12 >= 10 && m.n12 > 1.25 * m.r12) out.push(`25 km çevrede 12 saatte ${n1(m.n12)} mm bekleniyor; yağış buraya kayabilir`);
-    if (m.r12 >= 5) out.push(m.c >= 0.45 ? "Zemin ıslak veya betonlaşmış: yağışın çoğu akışa geçiyor" : "Zemin suyun bir bölümünü emebiliyor");
-    if (m.urban && m.fi >= 20) out.push("Kısa süreli yağış kent drenajını zorluyor");
+    const m = ev.flood.now || ev.flood.mx;
+    out.push(L(`12 saatte ${n1(m.r12)} mm yağış: `, `${n1(m.r12)} mm of rain in 12 hours: `) + (m.r12 < 1 ? L("MGM'nin en düşük sınıfının altında", "below MGM's lowest class") : `${L("MGM sınıfı", "MGM class")} “${low(rainClass(m.r12))}”`));
+    if (m.rel >= 0.25) out.push(L(`24 saatlik yağışın, ilde ölçülmüş günlük rekora oranı: %${Math.round(m.rel * 100)}`, `24-hour rain compared with the province's daily record: ${Math.round(m.rel * 100)}%`));
+    if (m.u12 >= 5 && ev.entity && ev.entity.hv && ev.entity.hv[1] >= 50) out.push(L(`Suyun toplandığı yukarı havzada (${n1(ev.entity.hv[1])} km²) 12 saatte ${n1(m.u12)} mm`, `${n1(m.u12)} mm in 12 hours over the upstream basin (${n1(ev.entity.hv[1])} km²)`));
+    if (m.n12 >= 10 && m.n12 > 1.25 * m.r12) out.push(L(`25 km çevrede 12 saatte ${n1(m.n12)} mm bekleniyor; yağış buraya kayabilir`, `${n1(m.n12)} mm expected in 12 hours within 25 km; the rain may shift here`));
+    if (m.r12 >= 5) out.push(m.c >= 0.45 ? L("Zemin ıslak veya betonlaşmış: yağışın çoğu akışa geçiyor", "Ground is wet or paved: most of the rain runs off") : L("Zemin suyun bir bölümünü emebiliyor", "The ground can absorb part of the water"));
+    if (m.urban && m.fi >= 20) out.push(L("Kısa süreli yağış kent drenajını zorluyor", "Short bursts of rain are straining city drainage"));
+    if (win && m.fi >= 20 && ev.flood.t0) out.push(L(`En riskli an: ${clock(ev.flood.t0 / 1000 + m.t * 3600)}`, `Most risky time: ${clock(ev.flood.t0 / 1000 + m.t * 3600)}`));
   } else if (hz === "frost" && wx.tmin != null) {
-    out.push(`En düşük sıcaklık ${n1(wx.tmin)}°C`);
-    if (wx.nMin != null) { const d = wx.nMin - wx.tmin; out.push(Math.abs(d) < 2 ? "Bu ayın normaline yakın" : `Bu ayın normalinden ${n1(Math.abs(d))}°C daha ${d > 0 ? "soğuk" : "ılık"}`); }
+    out.push(`${win ? L("En düşük sıcaklık", "Lowest temperature") : L("Bu saatteki sıcaklık", "Temperature at this hour")} ${n1(wx.tmin)}°C${win && wx.tminT ? ` (${clock(wx.tminT)})` : ""}`);
+    if (wx.nMin != null) { const d = wx.nMin - wx.tmin; out.push(Math.abs(d) < 2 ? L("Bu ayın normaline yakın", "Close to normal for this month") : L(`Bu ayın normalinden ${n1(Math.abs(d))}°C daha ${d > 0 ? "soğuk" : "ılık"}`, `${n1(Math.abs(d))}°C ${d > 0 ? "colder" : "milder"} than normal for this month`)); }
   } else if (hz === "heat" && ev.heat) {
-    out.push(`Hissedilen en yüksek ${n1(ev.heat.himax)}°C, gece en düşük ${n1(ev.heat.tmin)}°C`);
+    out.push(ev.heat.hiNow != null ? L(`Bu saatte hissedilen ${n1(ev.heat.hiNow)}°C`, `Feels like ${n1(ev.heat.hiNow)}°C at this hour`) : L(`Hissedilen en yüksek ${n1(ev.heat.himax)}°C, gece en düşük ${n1(ev.heat.tmin)}°C`, `Feels like up to ${n1(ev.heat.himax)}°C, night low ${n1(ev.heat.tmin)}°C`));
   } else if (hz === "wind" && wx.gust != null) {
-    out.push(`Hamle ${n1(wx.gust)} km/sa: MGM sınıfı “${gustClass(wx.gust).toLocaleLowerCase("tr")}”`);
+    out.push(L(`Hamle ${n1(wx.gust)} km/sa: MGM sınıfı “${low(gustClass(wx.gust))}”`, `Gusts of ${n1(wx.gust)} km/h: MGM class “${low(gustClass(wx.gust))}”`));
+    if (win && wx.gustT && wx.gust >= 39) out.push(L(`En kuvvetli an: ${clock(wx.gustT)}`, `Strongest at: ${clock(wx.gustT)}`));
+    if (win && wx.gustModels) { const [lo, hi, n] = wx.gustModels; out.push(L(`${n} hava modelinin en yüksek hamlesi ${lo}–${hi} km/sa; puan ortancaya göre`, `Peak gusts in ${n} weather models: ${lo}–${hi} km/h; the score follows the median`)); }
   } else if (hz === "aq" && wx.pm25 != null) {
-    out.push(`Günlük ortalama PM2.5 ${n1(wx.pm25)} µg/m³; Dünya Sağlık Örgütü'nün günlük sınırı 15`);
+    out.push(L(`Günlük ortalama PM2.5 ${n1(wx.pm25)} µg/m³; Dünya Sağlık Örgütü'nün günlük sınırı 15`, `Daily average PM2.5 ${n1(wx.pm25)} µg/m³; the World Health Organization's daily limit is 15`));
+  } else if (hz === "hail") {
+    out.push(wx.wc >= 95 ? L(`Tahminde ${low(stormName(wx.wc))} var`, `${stormName(wx.wc)} in the forecast`) : L("Tahminde gök gürültülü fırtına yok", "No thunderstorm in the forecast"));
   }
   return out;
 }
 
 // Baskın tehlikenin kısa açıklaması
 function describeHazard(ev, hz) {
-  const n1 = v => (+v).toLocaleString("tr-TR", { maximumFractionDigits: 1 });
   const wx = ev.wx || {};
   if (hz === "flood") {
-    if (!ev.flood) return "Yağış";
-    const m = ev.flood.mx;
-    return m.urban && m.r12 < 51 ? `Kısa süreli yoğun yağış (en yüksek ${n1(ev.flood.pk.p)} mm/sa)` : m.r24 > 2 * m.r12 && m.r24 >= 10 ? `Biriken yağış (24 saatte ${n1(m.r24)} mm)` : `${m.r12 >= 1 ? rainClass(m.r12) : "Yağış"} (12 saatte ${n1(m.r12)} mm)`;
+    if (!ev.flood) return L("Yağış", "Rain");
+    const m = ev.flood.now || ev.flood.mx;
+    return m.urban && m.r12 < 51 ? `${L("Kısa süreli yoğun yağış", "Short, intense rain")} (${ev.flood.now ? n1(m.p) : `${L("en yüksek", "up to")} ${n1(ev.flood.pk.p)}`} ${L("mm/sa", "mm/h")})` : m.r24 > 2 * m.r12 && m.r24 >= 10 ? L(`Biriken yağış (24 saatte ${n1(m.r24)} mm)`, `Accumulated rain (${n1(m.r24)} mm in 24 hours)`) : `${m.r12 >= 1 ? rainClass(m.r12) : L("Yağış", "Rain")} (${L(`12 saatte ${n1(m.r12)} mm`, `${n1(m.r12)} mm in 12 hours`)})`;
   }
-  if (hz === "heat") return ev.heat ? `Sıcak (hissedilen en yüksek ${n1(ev.heat.himax)}°C)` : "Sıcak";
-  if (hz === "wind") return `${gustClass(wx.gust)} (hamle ${n1(wx.gust)} km/sa)`;
-  if (hz === "frost") return `Don (en düşük ${n1(wx.tmin)}°C${wx.nMin != null ? `, bu ayın normali ${n1(wx.nMin)}°C` : ""})`;
-  if (hz === "aq") return `Hava kirliliği (günlük ort. PM2.5 ${n1(wx.pm25)} µg/m³)`;
-  return "Gök gürültülü fırtına / dolu olasılığı";
+  if (hz === "heat") return ev.heat ? `${L("Sıcak (hissedilen", "Heat (feels like")} ${ev.heat.hiNow != null ? n1(ev.heat.hiNow) : `${L("en yüksek", "up to")} ${n1(ev.heat.himax)}`}°C)` : L("Sıcak", "Heat");
+  if (hz === "wind") return L(`${gustClass(wx.gust)} (hamle ${n1(wx.gust)} km/sa)`, `${gustClass(wx.gust)} (gusts ${n1(wx.gust)} km/h)`);
+  if (hz === "frost") return `${L("Don", "Frost")} (${ev.hour == null ? L("en düşük ", "low of ") : ""}${n1(wx.tmin)}°C${wx.nMin != null ? `, ${L("bu ayın normali", "normal for this month")} ${n1(wx.nMin)}°C` : ""})`;
+  if (hz === "aq") return L(`Hava kirliliği (günlük ort. PM2.5 ${n1(wx.pm25)} µg/m³)`, `Air pollution (daily avg. PM2.5 ${n1(wx.pm25)} µg/m³)`);
+  return stormName(wx.wc);
 }
 
 // --- 8. D8 Komşuluk Akış Ağı (Mahalle veya Poligon Ağı İçin) ---
@@ -595,7 +612,7 @@ function frontMotion(points) {
 
 export {
   clamp, nrm, normName, normProv, normMah,
-  HAZARDS, RISK_CLASSES, MISSING_COLOR, MISSING_CLASS, riskClass, riskLevel4, DEFAULT_CFG,
+  HAZARDS, RISK_CLASSES, MISSING_COLOR, MISSING_CLASS, riskClass, riskLevel4, shown, DEFAULT_CFG,
   AGE_FACTORS, FLOOD_FLAGS, HEAT_FLAGS,
   exposureE, imperviousness, vulnerabilityV, computeTWI,
   cnFor, scsQ, detectAMC, computeFloodSeries, heatIndexC, computeHeat,

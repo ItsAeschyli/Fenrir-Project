@@ -3,6 +3,7 @@ import json
 import os
 import re
 import threading
+import time
 import unittest
 from datetime import date
 import urllib.error
@@ -61,6 +62,36 @@ class Tahmin(unittest.TestCase):
             self.assertTrue(all(0 <= v < 300 for v in c["ps"][1::2]))
 
 
+class Hamle(unittest.TestCase):
+    """Tek modelin aşırı hamlesi sınırlanır, modellerin hemfikir olduğu fırtına korunur."""
+    def kontrol(self, g, modeller, st=1):
+        t0 = int(time.time()) // 3600 * 3600
+        hour = {"time": [t0 + 3600 * i for i in range(72)]}
+        for i, m in enumerate(modeller):
+            hour[f"wind_gusts_10m_m{i}"] = m
+        return collector.check_gust({"t0": t0, "g": g, "st": st}, {"hourly": hour})
+
+    def test_tek_model_sinirlanir(self):
+        tek, sakin = [20] * 72, [20] * 72
+        tek[30] = 92
+        out = self.kontrol(tek, [tek, sakin, sakin, sakin, sakin])
+        self.assertEqual((max(out["g"]), out["gr"]), (20, [20, 92, 5]))
+
+    def test_gercek_firtina_saati_kaysa_da_korunur(self):
+        def f(saat):
+            a = [20] * 72
+            a[saat] = 92
+            return a
+        out = self.kontrol(f(30), [f(27), f(29), f(30), f(32), f(35)])
+        self.assertEqual(out["g"][30], 92)
+
+    def test_dunya_uc_saatlik(self):
+        saat = [20] * 72
+        saat[31] = 92
+        out = self.kontrol([max(saat[i:i + 3]) for i in range(0, 72, 3)], [saat] * 3, st=3)
+        self.assertEqual((len(out["g"]), out["g"][10]), (24, 92))
+
+
 class Olaylar(unittest.TestCase):
     """Doğrulama ekranının dayandığı veriler."""
     def test_olay_kaynakli_ve_verisi_tam(self):
@@ -107,7 +138,9 @@ class Sayfa(unittest.TestCase):
         for f in files:
             self.assertTrue((SITE / f).is_file(), f)
         for f in (ROOT / "react/public/harita").glob("*.json"):
-            self.assertEqual(f.read_bytes(), (SITE / "harita" / f.name).read_bytes(), f.name)
+            copy = SITE / "harita" / f.name  # paket bu kopyayı içermez; sunucu react/public'ten verir
+            if copy.exists():
+                self.assertEqual(f.read_bytes(), copy.read_bytes(), f.name)
 
 
 class Sunucu(unittest.TestCase):

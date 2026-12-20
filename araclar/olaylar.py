@@ -19,11 +19,20 @@ def params(d0, d1):
     return {"hourly": ",".join(c.HOURLY), "start_date": str(d0), "end_date": str(d1), "timeformat": "unixtime", "timezone": "auto"}
 
 
+def nearest(k, cells):
+    """Havza hücresinde tahmin noktası yoksa en yakın nokta (uygulamadaki cellNear ile aynı düşünce)."""
+    if k in cells:
+        return k
+    a, b = map(int, k.split("_"))
+    return min(cells, key=lambda q: (int(q.split("_")[0]) - a) ** 2 + ((int(q.split("_")[1]) - b) * 0.77) ** 2)
+
+
 def main():
     cells, ids = c.build_cells("tr")
     basin = json.loads((c.DATA / "havza.json").read_text(encoding="utf-8"))["d"]
     plates = {}
-    for ev in json.loads((c.DATA / "olaylar.json").read_text(encoding="utf-8")):
+    evs = json.loads((c.DATA / "olaylar.json").read_text(encoding="utf-8"))
+    for ev in sorted(evs, key=lambda e: not e.get("sinav")):  # önce eksik olan sınav olayları
         for k in ev["ilce"]:
             assert k in basin, k
         path = c.DATA / "olay" / f"{ev['id']}.json"
@@ -32,13 +41,15 @@ def main():
         out = c.read_json(path, {}) or {"schema": 1, "src": "Open-Meteo Historical Forecast", "cells": {}}
         if ev.get("tekrar"):
             want = list(cells)
-            out["ids"] = ids
+            new = ids
         else:
             pk = {k.split("|")[0] for k in ev["ilce"]}
             near = [k for k in basin if k.split("|")[0] in pk]
-            want = list(dict.fromkeys([ids["dist:" + k.replace("|", ":")] for k in near] + [x[0] for k in near for x in basin[k][3]]))
-            out["ids"] = {i: k for i, k in ids.items() if k in set(want)}
+            want = list(dict.fromkeys([ids["dist:" + k.replace("|", ":")] for k in near] + [nearest(x[0], cells) for k in near for x in basin[k][3]]))
+            new = {i: k for i, k in ids.items() if k in set(want)}
         todo = [k for k in want if k not in out["cells"]]
+        if "ids" not in out or not todo:
+            out["ids"] = new  # yarım inen dosya eski nokta listesiyle eksiksiz kalır
         print(ev["id"], len(want), "nokta,", len(todo), "eksik", flush=True)
         for i in range(0, len(todo), c.CHUNK):
             part = todo[i:i + c.CHUNK]
@@ -51,6 +62,8 @@ def main():
                 x["sm"] = round(sm[-1], 2) if sm else None
                 out["cells"][k] = x
                 out["now"] = x["t0"] + 36 * 3600
+            if i + c.CHUNK >= len(todo):
+                out["ids"] = new
             c.write_json(path, out)
             time.sleep(11)
     print("bitti", flush=True)
