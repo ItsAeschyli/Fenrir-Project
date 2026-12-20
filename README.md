@@ -190,6 +190,20 @@ Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek mod
 3. MGM radar verisiyle ani yağışları yakalamak
 4. Bir belediyeyle gerçek uyarı denemesi
 
+## Süreç
+
+| Zaman (2026) | Yapılan iş |
+|---|---|
+| 19 Aralık Cumartesi, yaklaşık 13.00 | Ekip başka bir bilgisayarda çalışmaya başladı (ekibin beyanı; ara adımlar commit edilmedi) |
+| 19 Aralık 23.47 – 20 Aralık 00.08 | İlk sürüm depoya yüklendi |
+| 20 Aralık 02.48 | v2.0: anahtarsız harita, canlı tahmin, yeni risk modeli |
+| 20 Aralık 03.18 | v2.1: arayüz React ile yeniden yazıldı |
+| 20 Aralık 08.07 | v2.2: telefon düzeni, İngilizce arayüz, hız |
+| 20 Aralık 09.59 | v2.2.1: rüzgâr ve hava kirliliği düzeltmeleri |
+| 20 Aralık 11.06 | v2.3: uzaklığa göre seçim, haritada ölçüler, yeni logo |
+
+Sürüm saatleri [Releases](https://github.com/ItsAeschyli/Fenrir-Project/releases) sayfasındaki yayın saatleridir. Sürümlerin kodu `main` dalına sonradan, 20 Aralık'ta toplu olarak eklendi.
+
 ## Ekip
 
 | Kişi | Rol |
