@@ -19,6 +19,9 @@ export const n1 = v => upTo1.format(+v);
 const shortT = new Intl.DateTimeFormat(LOC, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const numT = new Intl.DateTimeFormat(LOC, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 export const clock = sec => bad(sec) ? "–" : shortT.format(new Date(sec * 1000));
+// Yabancı ülkede saat iki türlü yazılır: önce sizin saatiniz, ayraçta oranın saati
+export const clockAt = (sec, off) => bad(sec) || off == null || off === -60 * new Date(sec * 1000).getTimezoneOffset() ? clock(sec)
+  : `${clock(sec)} (${L("orada", "local")} ${new Date((sec + off) * 1000).toISOString().slice(11, 16)})`;
 export const hm = sec => bad(sec) ? "–" : numT.format(new Date(sec * 1000));
 const order = new Intl.Collator(EN ? "en" : "tr");
 export const byName = (a, b) => order.compare(a.name, b.name);

@@ -33,7 +33,7 @@ export async function loadIzmirMahalle() {
   IZMIR_TERR = GEO.izmir_arazi;
 }
 export const izmirMahNames = () => GEO.izmir_mahalle_adlari || {};
-export const setReplay = v => { REPLAY = v; };
+export const setReplay = v => { REPLAY = v; E.setHours(v ? 48 : 24); };
 export const setBaseData = d => { POPULATION = d.population; CLIMATE = d.climate; BASINS = d.basins; EVENTS = (d.events || []).map(e => EN && e.ad_en ? { ...e, ad: e.ad_en, not: e.not_en } : e); };
 
 export const COUNTRIES = [];

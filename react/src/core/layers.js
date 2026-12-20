@@ -5,7 +5,7 @@ import { L, pct, clock, fmt, fmt1, fmt2 } from "./i18n.js";
 import { evalOf, layerRisk, nowSec } from "./evaluate.js";
 
 export const LAYERS = [
-  ["composite", L("Bütün tehlikeler (en yüksek risk)", "All hazards (highest risk)")], ["flood", L("Sel Riski (48 saatlik tahmin)", "Flood risk (48-hour forecast)")], ["rain", L("Saatlik Yağış Şiddeti (mm/sa)", "Hourly rain intensity (mm/h)")],
+  ["composite", L("Bütün tehlikeler (en yüksek risk)", "All hazards (highest risk)")], ["flood", L("Sel Riski", "Flood risk")], ["rain", L("Saatlik Yağış Şiddeti (mm/sa)", "Hourly rain intensity (mm/h)")],
   ["twi", L("Topolojik Islaklık İndeksi (TWI)", "Topographic wetness index (TWI)")], ["slope", L("Arazi Eğimi (%)", "Terrain slope (%)")], ["heat", L("Aşırı Sıcak Sağlık Riski (NOAA)", "Extreme heat health risk (NOAA)")],
   ["wind", L("Fırtına / Rüzgâr Riski", "Storm / wind risk")], ["frost", L("Don Riski", "Frost risk")], ["vuln", L("Demografik Kırılganlık (V)", "Demographic vulnerability (V)")],
   ["density", L("Nüfus Yoğunluğu (kişi/km²)", "Population density (people/km²)")], ["aq", L("Hava Kalitesi (PM2.5 · CAMS)", "Air quality (PM2.5 · CAMS)")]
@@ -15,7 +15,7 @@ export const hazardName = k => (E.HAZARDS.find(h => h.k === k) || {}).short || k
 export const layerTitle = () => LAYERS.find(l => l[0] === st.layer)[1].split(" (")[0];
 
 export function hourLabel() {
-  if (st.hourIdx < 0) return L("En yüksek (48 saat)", "Peak (48 hours)");
+  if (st.hourIdx < 0) return L(`En yüksek (${E.HOURS} saat)`, `Peak (${E.HOURS} hours)`);
   const t = clock((Math.floor(nowSec() / 3600) + st.hourIdx) * 3600);
   return st.hourIdx === 0 ? `${L("Şimdi", "Now")} · ${t}` : `+${st.hourIdx} ${L("sa", "h")} · ${t}`;
 }

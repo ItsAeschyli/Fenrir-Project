@@ -30,7 +30,7 @@ function Insight({ isTr, unit, list, val }) {
   const k = HAZ_LAYERS.includes(st.layer) ? st.layer : "composite", score = x => val(x, k) ?? -1;
   const top = list.reduce((a, b) => score(b) > score(a) ? b : a), r = Math.max(0, score(top));
   const over = list.filter(x => score(x) >= ALARM), pop = over.reduce((s, x) => s + (x.ev.entity.popEst ? 0 : x.ev.entity.pop || 0), 0);
-  const when = k === "aq" && !REPLAY ? L("Bugün", "Today") : st.hourIdx < 0 ? (REPLAY ? L(`${trDate(REPLAY.ev.gun)} olayında`, `Event of ${trDate(REPLAY.ev.gun)}`) : L("Önümüzdeki 48 saatte", "Next 48 hours")) : L(`${hourLabel()} için`, hourLabel());
+  const when = st.hourIdx < 0 ? (REPLAY ? L(`${trDate(REPLAY.ev.gun)} olayında`, `Event of ${trDate(REPLAY.ev.gun)}`) : L(`Önümüzdeki ${E.HOURS} saatte`, `Next ${E.HOURS} hours`)) : L(`${hourLabel()} için`, hourLabel());
   const about = k === "composite" ? "" : L(`${low(hazardName(k))} açısından `, ` for ${low(hazardName(k))}`);
   const whose = isTr ? L("Türkiye'nin en riskli yeri", "riskiest place in Türkiye") : st.scope === "world" ? L("dünyanın en riskli yeri", "riskiest place in the world") : list.length === 1 ? top.d.name : L(`en riskli yer (${(st.activeProv || st.activeCountry).name})`, `riskiest place in ${(st.activeProv || st.activeCountry).name}`);
   const parent = top.d.provName || top.d.countryName;
@@ -67,14 +67,14 @@ export function Timeline() {
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!playing) return;
-    const t = setInterval(() => setHour((st.hourIdx + 1) % 48), 650);
+    const t = setInterval(() => setHour((st.hourIdx + 1) % E.HOURS), 650);
     return () => clearInterval(t);
   }, [playing]);
   return (
-    <Card title={L("Zaman", "Time")} side={<span className="row" style={{ gap: 6 }}><span className="mono">{hourLabel()}</span>{st.hourIdx >= 0 && <Btn size="xs" onClick={() => { setPlaying(false); setHour(-1); }}>{L("48 sa", "48 h")}</Btn>}</span>}>
+    <Card title={L("Zaman", "Time")} side={<span className="row" style={{ gap: 6 }}><span className="mono">{hourLabel()}</span>{st.hourIdx >= 0 && <Btn size="xs" onClick={() => { setPlaying(false); setHour(-1); }}>{E.HOURS} {L("sa", "h")}</Btn>}</span>}>
       <div className="row">
         <Btn aria-label={playing ? L("Durdur", "Stop") : L("Zaman çizelgesini oynat", "Play the timeline")} onClick={() => { if (!playing && st.hourIdx < 0) setHour(0); setPlaying(!playing); }}>{playing ? "❚❚" : "▶"}</Btn>
-        <input type="range" min="-1" max="47" value={st.hourIdx} aria-label={L("Tahmin saati", "Forecast hour")} aria-valuetext={hourLabel()} onChange={e => { setPlaying(false); setHour(+e.target.value); }} />
+        <input type="range" min="-1" max={E.HOURS - 1} value={st.hourIdx} aria-label={L("Tahmin saati", "Forecast hour")} aria-valuetext={hourLabel()} onChange={e => { setPlaying(false); setHour(+e.target.value); }} />
       </div>
     </Card>
   );
@@ -222,7 +222,7 @@ export function MapChips() {
   const [time, setTime] = useState(false);
   return <div className="map-chips">
     <div className="chip-row" role="group" aria-label={L("Haritada gösterilen tehlike", "Hazard shown on the map")}>
-      <button type="button" aria-expanded={time} onClick={() => setTime(!time)}><Icon.clock />{st.hourIdx < 0 ? L("48 saat", "48 hours") : hourLabel().split(" · ")[0]}</button>
+      <button type="button" aria-expanded={time} onClick={() => setTime(!time)}><Icon.clock />{st.hourIdx < 0 ? L(`${E.HOURS} saat`, `${E.HOURS} hours`) : hourLabel().split(" · ")[0]}</button>
       {HAZ_LAYERS.map(k => <button type="button" key={k} aria-pressed={st.layer === k} onClick={e => { setLayer(k); e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }}>{k === "composite" ? L("Hepsi", "All") : hazardName(k)}</button>)}
     </div>
     {time && <Timeline />}

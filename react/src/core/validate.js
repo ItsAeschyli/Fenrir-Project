@@ -33,7 +33,7 @@ export async function validateEvents(onStep) {
   return out;
 }
 
-// Rastgele bölgelerdeki ilçelerin bir yılı: her gün, sonraki 48 saat için uyarı çıkar mıydı?
+// Rastgele bölgelerdeki ilçelerin bir yılı: her gün, o günün 24 saati için uyarı çıkar mıydı?
 export async function validateYear() {
   const Y = await S.fetchYear().catch(() => null);
   if (!Y || !Y.ilce) return null;
@@ -46,9 +46,8 @@ export async function validateYear() {
     const ent = Object.assign({}, d, { hv }), p = hourlyRain(y), u = upstreamRain(hv, y, Y), nb = nearbyRain(Y, ck, y);
     const row = { k, flood: 0, frost: 0, wind: 0, days: 0 };
     for (let i = 2; i < y.tmin.length - 1; i++) {
-      const a = (i - 2) * 24, b = (i + 2) * 24, mon = new Date((y.t0 + i * 86400 + 43200) * 1000).getMonth();
-      const t = [y.tmin[i], y.tmin[i + 1]].filter(v => v != null), g = [y.g[i], y.g[i + 1]].filter(v => v != null);
-      const r = E.evaluateEntity(ent, { tmin: t.length ? Math.min(...t) : null, gust: g.length ? Math.max(...g) : 0, nMin: cl.tmin[mon] - dz },
+      const a = (i - 2) * 24, b = (i + 1) * 24, mon = new Date((y.t0 + i * 86400 + 43200) * 1000).getMonth();
+      const r = E.evaluateEntity(ent, { tmin: y.tmin[i], gust: y.g[i] ?? 0, nMin: cl.tmin[mon] - dz },
         { p: p.slice(a, b), u: u && u.slice(a, b), nb: { r12: nb.r12.slice(a, b), r24: nb.r24.slice(a, b) }, ni: 48, sm: y.sm[i - 1], rec: cl.rain24 }, st.cfg).R;
       row.days++; cnt.days++;
       for (const h of ["flood", "frost", "wind"]) { if (r[h] >= ALARM) { cnt[h]++; row[h]++; } if (r[h] >= 60) cnt[h + "60"]++; }

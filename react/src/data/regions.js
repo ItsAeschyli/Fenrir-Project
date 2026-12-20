@@ -251,7 +251,7 @@ export const WORLD_COUNTRIES_RAW = [
   },
   {
     iso2: "GB", name: "Birleşik Krallık", osmName: "United Kingdom",
-    regionLabel: "Ülke / Bölge", distLabel: "County / İlçe",
+    regionLabel: "County", distLabel: "İlçe",
     lat: 54.0, lon: -2.5, zoom: 6, bbox: [-8.6, 49.9, 1.8, 60.9],
     stateLvl: 4, distLvl: [6, 8], demo: [19.0, 5.2, 2.36, 1],
     regions: [
@@ -328,9 +328,9 @@ export const WORLD_COUNTRIES_RAW = [
   },
   {
     iso2: "PH", name: "Filipinler", osmName: "Philippines",
-    regionLabel: "Bölge", distLabel: "İl / İlçe",
+    regionLabel: "İl", distLabel: "Belediye",
     lat: 12.8, lon: 121.8, zoom: 6, bbox: [116.9, 4.6, 126.6, 21.1],
-    stateLvl: 3, distLvl: [4, 6], demo: [5.8, 9.1, 4.10, 4],
+    stateLvl: 4, distLvl: [6], demo: [5.8, 9.1, 4.10, 4],
     regions: [
       ["Metro Manila",   "Metro Manila",     14.60, 120.98,   619, 13484000,  16, 1.4, 0, 0.94],
       ["Calabarzon",     "Calabarzon",       14.10, 121.08, 16873, 16195000, 180, 7.2, 0, 0.89],
@@ -342,9 +342,9 @@ export const WORLD_COUNTRIES_RAW = [
   },
   {
     iso2: "FR", name: "Fransa", osmName: "France",
-    regionLabel: "Bölge", distLabel: "İl / Département",
+    regionLabel: "İl", distLabel: "İlçe / Arrondissement",
     lat: 46.6, lon: 2.3, zoom: 6, bbox: [-5.1, 41.3, 9.6, 51.1],
-    stateLvl: 4, distLvl: [6], demo: [21.3, 5.1, 2.15, 1],
+    stateLvl: 6, distLvl: [7, 8], demo: [21.3, 5.1, 2.15, 1],
     regions: [
       ["Île-de-France",           "Île-de-France",              48.85,  2.35, 12011, 12405000,  85,  2.4, 150, 0.66],
       ["Auvergne-Rhône-Alpes",    "Auvergne-Rhône-Alpes",       45.45,  4.39, 69711,  8205000, 520, 11.4, 240, 0.72],
@@ -439,9 +439,9 @@ export const WORLD_COUNTRIES_RAW = [
   },
   {
     iso2: "ES", name: "İspanya", osmName: "Spain",
-    regionLabel: "Özerk Bölge", distLabel: "İl / Provincia",
+    regionLabel: "İl", distLabel: "Belediye",
     lat: 40.3, lon: -3.7, zoom: 6, bbox: [-9.3, 35.9, 4.3, 43.8],
-    stateLvl: 4, distLvl: [6], demo: [20.1, 4.1, 2.48, 1],
+    stateLvl: 6, distLvl: [8], demo: [20.1, 4.1, 2.48, 1],
     regions: [
       ["Madrid",           "Comunidad de Madrid", 40.42, -3.70,  8028, 6859000, 667,  4.2, 300, 0.48],
       ["Katalonya",        "Catalunya",           41.59,  1.52, 32108, 7902000, 290,  8.6,   0, 0.72],
@@ -478,9 +478,9 @@ export const WORLD_COUNTRIES_RAW = [
   },
   {
     iso2: "IT", name: "İtalya", osmName: "Italy",
-    regionLabel: "Bölge", distLabel: "İl / Provincia",
+    regionLabel: "İl", distLabel: "Belediye",
     lat: 42.5, lon: 12.5, zoom: 6, bbox: [6.6, 36.6, 18.5, 47.1],
-    stateLvl: 4, distLvl: [6], demo: [23.8, 3.7, 2.24, 1],
+    stateLvl: 6, distLvl: [8], demo: [23.8, 3.7, 2.24, 1],
     regions: [
       ["Lombardiya",        "Lombardia",             45.47,  9.19, 23863, 10012000, 240,  8.4, 120, 0.72],
       ["Lazio",             "Lazio",                 41.90, 12.50, 17232,  5720000, 210,  7.2,   0, 0.68],

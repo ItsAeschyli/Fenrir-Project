@@ -1,6 +1,6 @@
 # Aiolus
 
-**Yaşadığın yerin önümüzdeki 48 saatteki hava riski, sana göre hesaplanmış bir puan ve ne yapman gerektiği.**
+**Yaşadığın yerin önümüzdeki 24 saatteki hava riski, sana göre hesaplanmış bir puan ve ne yapman gerektiği.**
 
 Hava durumu uygulamaları "40 mm yağacak" der. Aiolus o yağışın *bu ilçede*, *bu eğimde*, *bodrum katta oturan 75 yaşındaki biri* için ne anlama geldiğini söyler.
 
@@ -49,8 +49,8 @@ Puanın basamakları bizim seçtiğimiz sayılar değil, yayımlanmış sınıf 
 | Puan (nüfus ve arazi etkisi öncesi) | 20 | 40 | 60 | 80 | Kaynak |
 |---|---|---|---|---|---|
 | Yağış, 12 saat (mm) | 21 | 51 | 76 | 101 | MGM yağış sınıfları |
-| Rüzgâr hamlesi (km/sa) | 39 | 62 | 75 | 89 | MGM rüzgâr sınıfları |
-| PM2.5, günlük (µg/m³) | 15 | 35 | 55 | 125 | DSÖ kılavuzu ve EPA sınıfları |
+| Rüzgâr hamlesi (km/sa) | 50 | 70 | 90 | 130 | 50: DWD (Almanya); 70 / 90 / 130: AEMET (İspanya) sarı, turuncu ve kırmızı uyarı eşikleri |
+| PM2.5, 24 saatlik ortalama (µg/m³) | 15 | 35 | 55 | 125 | DSÖ kılavuzu ve EPA sınıfları |
 
 - **Sel:** Yerel yağış ile ilçeye su gönderen yukarı havzanın yağışından yüksek olanı alınır. Zeminin ıslaklığı ve betonlaşma, yağışın ne kadarının akışa geçeceğini belirler (SCS-CN yöntemi). Yağış ayrıca o yer için ne kadar olağan dışı olduğuna göre değerlendirilir.
 - **Sıcak:** NOAA hissedilen sıcaklık formülü, mevsim normalinden sapma ve soğumayan geceler.
@@ -83,11 +83,11 @@ Beş selin hepsinde en az bir etkilenen ilçeye, toplamda 13 ilçenin 11'ine uya
 - 12 olayın 8'inde etkilenen en az bir ilçeye uyarı çıkıyor. İlçe olarak 37 ilçenin 26'sı.
 - Yalnız sellere bakılırsa 10 selin 6'sı. Kaçanlar: İğneada ve İstanbul 2023, Sürmene 2024, Fırtına Vadisi 2025, Foça 2025.
 - Türkiye geneliyle karşılaştırılan beş olayda, etkilenen ilçe rastgele bir ilçeden %97,3 olasılıkla daha yüksek puan alıyor (yazı tura %50).
-- Aynı gün etkilenenler listesinde olmayan ilçelere de uyarı çıkıyor: Bozkurt 2021'de ilçelerin %4,0'ı, Şanlıurfa 2023'te %3,6'sı, İstanbul 2026'da %14,1'i. Geniş alanlı lodosta bu oran %49, sıcak dalgasında %44.
+- Aynı gün etkilenenler listesinde olmayan ilçelere de uyarı çıkıyor: Bozkurt 2021'de ilçelerin %4,0'ı, Şanlıurfa 2023'te %3,6'sı, İstanbul 2026'da %14,1'i. Geniş alanlı lodosta bu oran %34, sıcak dalgasında %44.
 
-İkinci grubun sonucu iyimser olabilir: modelin 25 km'lik yakın çevre payı bu 12 olaya bakılarak seçildi. Sıradan bir yılda (33 ilçe, 11.946 gün) ilçe başına uyarı çıkan gün sayısı: sel 5,4, don 2,2, rüzgâr 14,8; puan 60 ve üzeri için 1,0, 0,4 ve 3,9. Bu günlerin kaçında gerçekten olay yaşandığı denetlenmedi.
+İkinci grubun sonucu iyimser olabilir: modelin 25 km'lik yakın çevre payı bu 12 olaya bakılarak seçildi. Sıradan bir yılda (33 ilçe, 11.946 gün) ilçe başına uyarı çıkan gün sayısı: sel 3,5, don 1,2, rüzgâr 3,6; puan 60 ve üzeri için 0,6, 0,2 ve 0,5. Yıllık sayım canlı ekran gibi 24 saate, geçmiş olay sınavı 48 saate bakar (kayıt olaydan bir gün önce öğlen başlar). Bu günlerin kaçında gerçekten olay yaşandığı denetlenmedi.
 
-Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek modelin aşırı değeri modellerin ortancasıyla sınırlanır. Dünya bölgelerinde aynı karşılaştırma 62 km/sa'den (fırtına) başlar. Yukarıdaki yıllık rüzgâr sayısı ve geçmiş olay sınavı tek modelin arşiviyle yapıldı.
+Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek modelin aşırı değeri modellerin ortancasıyla sınırlanır; ortalama rüzgâr da aynı modellerin ortancasıdır. Dünya bölgelerinde aynı karşılaştırma 62 km/sa'den (fırtına) başlar. Yukarıdaki yıllık rüzgâr sayısı ve geçmiş olay sınavı tek modelin arşiviyle yapıldı.
 
 ### Bilinen sınırlar
 
@@ -96,6 +96,7 @@ Türkiye'de hamle 39 km/sa ve üzerindeyse beş modele birden sorulur ve tek mod
 - Sıralama başarısının büyük bölümü hava tahmininden gelir. Tahmin modeli yağışı hiç görmediyse Aiolus da göremez (Sürmene 2024, Foça 2025).
 - Kuvvetli rüzgâr dışında canlı puan tek bir tahmin karışımına dayanır. Özellikle yerel yağışta başka modeller farklı sonuç verebilir.
 - Türkiye dışındaki bölge nüfuslarının çoğu tahminidir; ekranda öyle yazar ve toplamlara katılmaz.
+- Rüzgâr basamakları İspanya'nın en yaygın hamle eşikleridir (rüzgârlı kıyılarda AEMET daha yüksek eşik kullanır). MGM'nin hamle için yayımlanmış bir eşik tablosunu bulamadık. İlk sürümler ortalama rüzgâr için tanımlı MGM sınıflarını hamleye uyguluyor, rüzgârı olduğundan ağır gösteriyordu; Aralık 2026'da değiştirildi.
 - Havza yağışı bazı ilçelerde, tam o noktada tahmin bulunmadığı için en yakın tahmin noktasından (en çok 25 km) alınır.
 - Ağırlıklar (0,40 / 0,35 / 0,25) ve kişisel çarpanlar ekip varsayımıdır; yayımlanmış bir ölçek değildir. Doğrulama sekmesi ağırlıklar değişince sıralamanın ne kadar değiştiğini de gösterir.
 - 65 yaş üstü, hane büyüklüğü ve gelişmişlik değerleri il düzeyindedir. 0–4 yaş ve SEGE sütunları resmî tabloyla satır satır karşılaştırılmadı.

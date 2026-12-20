@@ -1,9 +1,9 @@
 // Paylaşım ve bildirim metinleri, izlenen yerlerin uyarıları.
 import * as E from "../engine/engine.js";
-import { EN, L, low } from "./i18n.js";
+import { EN, L, low, clock } from "./i18n.js";
 import { st, bump, showToast, saveWatch } from "../state/store.js";
 import { REPLAY } from "./places.js";
-import { evalOf, srcOf, overIn, currentHazard, personalBest, activeEntities, ALARM } from "./evaluate.js";
+import { evalOf, nowSec, srcOf, overIn, currentHazard, personalBest, activeEntities, ALARM } from "./evaluate.js";
 import { hazardName, hourLabel } from "./layers.js";
 
 export const PLAIN = { age: "18-64", floodF: [], heatF: [] };
@@ -19,13 +19,13 @@ export function messageFor(ent, ch, prof = st.profile) {
   const why = E.describeHazard(srcOf(ev, hz), hz), where = ent.level === "district" && ent.provName ? `${ent.name}, ${ent.provName}`
     : worst ? L(`${ent.name} (en riskli ilçe ${worst.name}; uyarı olan ilçe ${ov.n}/${ov.of})`, `${ent.name} (riskiest district ${worst.name}; districts with a warning ${ov.n}/${ov.of})`) : ent.name;
   if (EN) {
-    const risk = `${low(lbl)} risk is ${low(pr.cls.n)}`, when = hz === "aq" ? "today" : oneHour ? `at ${hourLabel()}` : "in the next 48 hours";
+    const risk = `${low(lbl)} risk is ${low(pr.cls.n)}`, when = oneHour ? `at ${hourLabel()}` : `in the next ${E.HOURS} hours`;
     if (ch === "push") return `${tag}${where}: ${risk} (${num}). ${acts[0]}`;
     if (ch === "sms") return `${tag}${where}: ${risk} ${when} (${num}). ${why}. ${acts[0]}${pr.lv >= 2 && ent.isTurkey ? " Emergency: 112." : ""} Aiolus model forecast, not an official warning.`;
     return `${tag}${where}: ${lbl} risk\n\nScore: ${E.shown(hzR)}/100${pr.mult > 1 ? `, personal ${E.shown(pr.r)}/100` : ""} (${pr.cls.n})\nWhy: ${why}\n\nWhat to do\n${acts.map(a => "• " + a).join("\n")}`;
   }
   if (ch === "push") return `${tag}${where}: ${lbl} riski ${pr.cls.n} (${num}). ${acts[0]}`;
-  if (ch === "sms") return `${tag}${where}: ${hz === "aq" ? "bugün" : oneHour ? `${hourLabel()} için` : "önümüzdeki 48 saatte"} ${low(lbl)} riski ${low(pr.cls.n)} (${num}). ${why}. ${acts[0]}${pr.lv >= 2 && ent.isTurkey ? " Acil: 112." : ""} Aiolus model tahmini, resmî uyarı değildir.`;
+  if (ch === "sms") return `${tag}${where}: ${oneHour ? `${hourLabel()} için` : `önümüzdeki ${E.HOURS} saatte`} ${low(lbl)} riski ${low(pr.cls.n)} (${num}). ${why}. ${acts[0]}${pr.lv >= 2 && ent.isTurkey ? " Acil: 112." : ""} Aiolus model tahmini, resmî uyarı değildir.`;
   return `${tag}${where}: ${lbl} riski\n\nPuan: ${E.shown(hzR)}/100${pr.mult > 1 ? `, kişiye özel ${E.shown(pr.r)}/100` : ""} (${pr.cls.n})\nNeden: ${why}\n\nNe yapmalı?\n${acts.map(a => "• " + a).join("\n")}`;
 }
 export const waLink = msg => "https://wa.me/?text=" + encodeURIComponent(msg);
@@ -38,7 +38,9 @@ export function bulkMessage() {
     return { ent, ev, hz, r: ev.missing ? null : ev.R[hz] };
   }).filter(x => x.r != null && x.r >= ALARM).sort((a, b) => b.r - a.r);
   if (!highs.length) return L("Bu görünümde puanı 40 ve üzeri olan yer yok.", "No place in this view scores 40 or above.");
-  return `=== ${L("AIOLUS TOPLU UYARI TASLAĞI", "AIOLUS BULK WARNING DRAFT")}${REPLAY ? ` · ${L("GEÇMİŞ OLAY", "PAST EVENT")} (${REPLAY.ev.gun})` : ""} (${highs.length} ${L("bölge", "places")}) ===\n` +
+  const h0 = Math.floor(nowSec() / 3600) * 3600;
+  const span = st.hourIdx >= 0 ? hourLabel() : `${clock(h0)} – ${clock(h0 + E.HOURS * 3600)}`; // metin tek başına okunur: hangi saatler için olduğu yazmalı
+  return `=== ${L("AIOLUS TOPLU UYARI TASLAĞI", "AIOLUS BULK WARNING DRAFT")}${REPLAY ? ` · ${L("GEÇMİŞ OLAY", "PAST EVENT")} (${REPLAY.ev.gun})` : ""} · ${span} (${highs.length} ${L("yer", "places")}${highs.length > 20 ? L(", ilk 20'si", ", first 20") : ""}) ===\n` +
     highs.slice(0, 20).map(x => `[${E.riskClass(x.r).n.toUpperCase()}] ${x.ent.name}${x.ev.at && x.ev.at[x.hz] ? ` (${L("en riskli ilçe", "riskiest district")} ${x.ev.at[x.hz].name}; ${L("uyarı olan ilçe", "districts with a warning")} ${overIn(x.ev, x.hz).n}/${overIn(x.ev, x.hz).of})` : ""}: ${hazardName(x.hz)} ${L("riski", "risk")} ${E.shown(x.r)}. ${E.describeHazard(srcOf(x.ev, x.hz), x.hz)}. ${E.buildActions(x.hz, E.riskLevel4(x.r), {}, !!x.ent.isTurkey, st.hourIdx >= 0)[0]}${x.ent.isTurkey ? L(" Acil: 112", " Emergency: 112") : ""}`).join("\n") +
     L("\n\nModel tahminidir; yayımlamadan önce resmî uyarılarla karşılaştırın.", "\n\nModel forecast; compare with official warnings before publishing.");
 }

@@ -1,11 +1,11 @@
-// Alt panel: seçili yerin puanı, nedeni, ne yapılacağı, 48 saatlik grafik ve uzman ayrıntıları.
+// Alt panel: seçili yerin puanı, nedeni, ne yapılacağı, saatlik grafik ve uzman ayrıntıları.
 import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import * as E from "../engine/engine.js";
 import { L, pct as per, kind, srv } from "../core/i18n.js";
 import { st, useStore, bump, isPhone } from "../state/store.js";
-import { REPLAY } from "../core/places.js";
-import { evalOf, srcOf, overIn, currentHazard, layerRisk } from "../core/evaluate.js";
+import { REPLAY, COUNTRY_BY_ISO } from "../core/places.js";
+import { evalOf, pmAt, srcOf, overIn, currentHazard, layerRisk } from "../core/evaluate.js";
 import { hazardName, hourLabel } from "../core/layers.js";
 import { fmt, fmt1, fmt2, fmtIsoTr, hm, windDirName } from "../core/format.js";
 import { messageFor, waLink, PLAIN, isWatched, toggleWatch } from "../core/messages.js";
@@ -16,7 +16,7 @@ import { Btn, Icon, LinkBtn, Hint, Pill } from "./ui.jsx";
 import Welcome from "./Welcome.jsx";
 
 function placeLine(ent) {
-  const c = st.activeCountry;
+  const c = COUNTRY_BY_ISO.get(ent.countryIso) || st.activeCountry; // haritada başka ülke açık olabilir
   const what = ent.level === "province" ? (ent.isTurkey ? L("İl", "Province") : `${ent.countryName || ""} · ${kind(c ? c.regionLabel : "İl / Eyalet")}`)
     : ent.level === "district" ? `${ent.provName} · ${kind(c ? c.distLabel : "İlçe")}`
     : ent.level === "mahalle" ? `${ent.provName} / ${ent.distName} · ${L("Mahalle", "Neighbourhood")}`
@@ -28,11 +28,11 @@ function placeLine(ent) {
 const Actions = ({ list }) => <ul className="act-list">{list.map(a => <li key={a}>{a}</li>)}</ul>;
 
 function Chart({ hz, sev }) {
-  const hours = k => sev.inp ? Array.from({ length: Math.min(48, sev.inp.c.n - sev.inp.ni) }, (_, i) => sev.inp.at(k, sev.inp.ni + i)) : [];
-  if (hz === "heat" && sev.heat?.HI) return <LineChart values={sev.heat.HI.slice(sev.heat.h0, sev.heat.h0 + 48)} unit="°C" label={L("Hissedilen en yüksek", "Feels like, highest")} pick="max" line={32} />;
+  const hours = k => sev.inp ? Array.from({ length: Math.min(E.HOURS, sev.inp.c.n - sev.inp.ni) }, (_, i) => sev.inp.at(k, sev.inp.ni + i)) : [];
+  if (hz === "heat" && sev.heat?.HI) return <LineChart values={sev.heat.HI.slice(sev.heat.h0, sev.heat.h0 + E.HOURS)} unit="°C" label={L("Hissedilen en yüksek", "Feels like, highest")} pick="max" line={32} />;
   if (hz === "frost") return <LineChart values={hours("T")} unit="°C" label={L("En düşük", "Lowest")} pick="min" line={0} />;
-  if (hz === "wind") return <LineChart values={hours("g")} unit={L(" km/sa", " km/h")} label={L("En yüksek hamle", "Strongest gust")} pick="max" line={62} />;
-  if (hz === "aq") return null;
+  if (hz === "wind") return <LineChart values={hours("g")} unit={L(" km/sa", " km/h")} label={L("En yüksek hamle", "Strongest gust")} pick="max" line={70} />;
+  if (hz === "aq") return sev.inp ? <LineChart values={Array.from({ length: E.HOURS }, (_, i) => pmAt(sev.inp.c, sev.inp.c.t0 + (sev.inp.ni + i) * 3600))} unit=" µg/m³" label={L("24 saatlik ort. PM2.5", "24-hour avg. PM2.5")} pick="max" line={15} /> : null;
   return <FloodChart flood={sev.flood} />;
 }
 
@@ -62,7 +62,7 @@ function Summary({ ent, ev, hz, pr, hzR, sev }) {
       </div>
       <div className="sum-col"><h3>{L("Ne yapmalı?", "What to do")}</h3><Actions list={acts} /></div>
       <div className="sum-col">
-        <h3>{st.hourIdx < 0 ? L("Önümüzdeki 48 saat", "Next 48 hours") : hourLabel()}</h3>
+        <h3>{st.hourIdx < 0 ? L(`Önümüzdeki ${E.HOURS} saat`, `Next ${E.HOURS} hours`) : hourLabel()}</h3>
         <Chart hz={hz} sev={sev} />
         <div className="hz-bars" style={{ marginTop: 6 }}>
           {E.HAZARDS.map(({ k }) => {
@@ -113,9 +113,9 @@ function TechCards({ ent, ev, sev }) {
         {!ev.missing && <>
           <KVFull head k={L("Model tahmini (Open-Meteo)", "Model forecast (Open-Meteo)")}>{worst ? L(`${worst.name} için · `, `for ${worst.name} · `) : ev.via ? L(`${ev.via} için · `, `for ${ev.via} · `) : ""}{L("", "fetched ")}{hm(sev.fxTs ?? ev.fxTs)}{L(" alındı", "")}</KVFull>
           <KV k={L("Sıcaklık / Nem", "Temperature / Humidity")}>{val(wx.t, "°C")}{wx.rh != null && ` · ${per(Math.round(wx.rh))}`}</KV>
-          <KV k={st.hourIdx < 0 ? L("Rüzgâr şimdi / 48 sa en yüksek hamle", "Wind now / strongest gust in 48 h") : L("Rüzgâr / Hamle", "Wind / Gust")}>{wx.w != null ? `${Math.round(wx.w)}/${Math.round(wx.gust ?? wx.w)} ${L("km/sa", "km/h")}` : "–"}</KV>
+          <KV k={st.hourIdx < 0 ? L(`Rüzgâr şimdi / ${E.HOURS} sa en yüksek hamle`, `Wind now / strongest gust in ${E.HOURS} h`) : L("Rüzgâr / Hamle", "Wind / Gust")}>{wx.w != null ? `${Math.round(wx.w)}/${Math.round(wx.gust ?? wx.w)} ${L("km/sa", "km/h")}` : "–"}</KV>
           <KV k={L("Rüzgâr yönü", "Wind direction")}>{wx.wd != null ? windDirName(wx.wd) : "–"}</KV>
-          <KV k={L("PM2.5 günlük ort. (CAMS)", "PM2.5 daily avg. (CAMS)")}>{val(srcOf(ev, "aq").wx?.pm25, " µg/m³")}</KV>
+          <KV k={L("PM2.5, 24 saatlik ort. (CAMS)", "PM2.5, 24-hour avg. (CAMS)")}>{val(srcOf(ev, "aq").wx?.pm25, " µg/m³")}</KV>
         </>}
         {m && <>
           <KVFull head k={L("İstasyon ölçümü (MGM)", "Station reading (MGM)")}>{m.station} · {fmt1(m.distKm)} {L("km uzakta", "km away")}</KVFull>

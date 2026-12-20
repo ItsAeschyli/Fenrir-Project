@@ -62,6 +62,23 @@ class Tahmin(unittest.TestCase):
             self.assertTrue(all(0 <= v < 300 for v in c["ps"][1::2]))
 
 
+class Sure(unittest.TestCase):
+    def test_yenilenene_kadar_48_saat_dolu(self):
+        """En kötü durum: kayıt yerel saat 23'te alınır ve süresi dolana kadar yenilenmez."""
+        p = collector.wx_params()
+        for ttl in collector.TTL.values():
+            self.assertGreaterEqual((p["past_days"] + p["forecast_days"]) * 24 - (24 + 23) - ttl // 3600, 48)
+
+
+class HavaKirliligi(unittest.TestCase):
+    def test_48_saatin_hepsinde_deger_var(self):
+        t0 = int(time.time()) // 86400 * 86400 - 86400
+        out = collector.pack_aq({"hourly": {"time": [t0 + 3600 * i for i in range(120)], "pm2_5": [10] * 72 + [34] * 48, "pm10": [20] * 120}})
+        son = (time.time() + 47 * 3600 - out["aq0"]) / 21600  # 48. saatin düştüğü aralık
+        self.assertTrue(all(v is not None for v in out["pma"][4:int(son) + 2]))
+        self.assertEqual((out["pma"][4], out["pma"][12], out["pma"][14]), (10, 22, 34))
+
+
 class Hamle(unittest.TestCase):
     """Tek modelin aşırı hamlesi sınırlanır, modellerin hemfikir olduğu fırtına korunur."""
     def kontrol(self, g, modeller, st=1):
@@ -69,13 +86,15 @@ class Hamle(unittest.TestCase):
         hour = {"time": [t0 + 3600 * i for i in range(72)]}
         for i, m in enumerate(modeller):
             hour[f"wind_gusts_10m_m{i}"] = m
-        return collector.check_gust({"t0": t0, "g": g, "st": st}, {"hourly": hour})
+            hour[f"wind_speed_10m_m{i}"] = [x / 2 for x in m]
+        return collector.check_gust({"t0": t0, "g": g, "w": [40] * len(g), "st": st}, {"hourly": hour})
 
     def test_tek_model_sinirlanir(self):
         tek, sakin = [20] * 72, [20] * 72
         tek[30] = 92
         out = self.kontrol(tek, [tek, sakin, sakin, sakin, sakin])
         self.assertEqual((max(out["g"]), out["gr"]), (20, [20, 92, 5]))
+        self.assertEqual(set(out["w"]), {10})  # ortalama rüzgâr da tek modelden değil, ortancadan gelir
 
     def test_gercek_firtina_saati_kaysa_da_korunur(self):
         def f(saat):

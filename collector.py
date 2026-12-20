@@ -30,7 +30,7 @@ HOURLY = ("precipitation", "precipitation_probability", "temperature_2m", "relat
 # Hamle tek modelde bir hücreye özgü aşırı değer verebilir; kuvvetli rüzgâr çıkan yerde beş bağımsız modele de sorulur
 GUST_MODELS = ("icon_seamless", "ecmwf_ifs025", "gfs_seamless", "meteofrance_seamless", "metno_seamless")
 GUST_CHECK = {"tr": 39, "world": 62}  # km/sa; MGM "kuvvetli rüzgâr" ve "fırtına" sınıflarının başı (dünyada hak yetsin diye yalnız fırtına)
-AQ_PARAMS = {"hourly": "pm2_5,pm10", "forecast_days": 1, "timeformat": "unixtime", "timezone": "GMT"}
+AQ_PARAMS = {"hourly": "pm2_5,pm10", "past_days": 1, "forecast_days": 5, "timeformat": "unixtime", "timezone": "GMT"}
 RESERVE = 500  # tıklanan konumların anlık sorguları için ayrılan hak
 CHUNK = 100
 TTL = {"tr": 8 * 3600, "world": 24 * 3600}
@@ -138,7 +138,8 @@ def fetch_many(url: str, pts: list, params: dict, reserve: int = RESERVE) -> lis
 
 
 def wx_params() -> dict:
-    return {"hourly": ",".join(HOURLY), "past_days": 1, "forecast_days": 3, "timeformat": "unixtime", "timezone": "auto"}
+    # 4 gün: gün yerel gece yarısında biter; 3 günde, yarın yenilenecek kayıt 48. saate yetmiyordu
+    return {"hourly": ",".join(HOURLY), "past_days": 1, "forecast_days": 4, "timeformat": "unixtime", "timezone": "auto"}
 
 
 def rnd(a, d=1):
@@ -178,6 +179,7 @@ def check_gust(c: dict, r: dict) -> dict:
 
     Saat kayması payı bilerek bırakılır: modeller fırtınada hemfikir, saatinde değilse hamle düşürülmez.
     gr = [en düşük, en yüksek, model sayısı]: modellerin önümüzdeki 48 saatteki en yüksek hamleleri.
+    w = ortalama rüzgâr: aynı saatlerde modellerin ortancası (tek modelden alınınca hamleyle çelişiyordu).
     """
     h = r["hourly"]
     if h["time"][0] != c["t0"]:
@@ -191,11 +193,15 @@ def check_gust(c: dict, r: dict) -> dict:
         g.append(v if v is None or len(near) < 3 else round(min(v, median(near))))
     a = max(0, int((time.time() - c["t0"]) // 3600))
     tops = [max((x for x in m[a:a + 48] if x is not None), default=0) for m in runs]
-    return {"g": g, "gr": [round(min(tops)), round(max(tops)), len(tops)]}
+    mean, w = [v for k, v in h.items() if k.startswith("wind_speed_10m")], []
+    for i, v in enumerate(c["w"]):
+        avg = [sum(x) / len(x) for x in ([x for x in m[i * st:i * st + st] if x is not None] for m in mean) if x]
+        w.append(v if len(avg) < 3 else round(median(avg)))
+    return {"g": g, "w": w, "gr": [round(min(tops)), round(max(tops)), len(tops)]}
 
 
 def gust_params() -> dict:
-    return dict(wx_params(), hourly="wind_gusts_10m", models=",".join(GUST_MODELS))
+    return dict(wx_params(), hourly="wind_gusts_10m,wind_speed_10m", models=",".join(GUST_MODELS))
 
 
 def slim_world(c: dict) -> dict:
@@ -243,7 +249,8 @@ def update_scope(scope: str, force: bool = False) -> None:
     def due(field: str, ttl: float) -> list:
         ttl = min(ttl, 3600) if force else ttl  # elle yenileme bile bir saatten yeni veriyi tekrar çekmez
         ks = [k for k in cells if now - out["cells"].get(k, {}).get(field, 0) > ttl
-              or (field == "ts" and "el" not in out["cells"].get(k, {}))]
+              or (field == "ts" and "el" not in out["cells"].get(k, {}))
+              or (field == "aqTs" and "pma" not in out["cells"].get(k, {}))]  # eski, tek günlük kayıt
         return sorted(ks, key=lambda k: out["cells"].get(k, {}).get(field, 0))
 
     def save():
@@ -305,12 +312,19 @@ def update_scope(scope: str, force: bool = False) -> None:
 
 
 def pack_aq(r: dict) -> dict:
+    """pma = 6 saatte bir, o anı ortalayan 24 saatlik PM2.5 ortalaması (aq0'dan başlar).
+
+    Sağlık sınırları 24 saatlik ortalamaya göredir; saatlik değer kullanılmaz.
+    """
     h = r["hourly"]
     i = min(range(len(h["time"])), key=lambda j: abs(h["time"][j] - time.time()))
-    vals = [v for v in h["pm2_5"] if v is not None]
-    if not vals:
+    pm, pma = h["pm2_5"], []
+    for j in range(0, len(pm) + 1, 6):
+        day = [v for v in pm[max(0, j - 12):j + 12] if v is not None]
+        pma.append(round(sum(day) / len(day), 1) if len(day) >= 18 else None)
+    if not any(v is not None for v in pma):
         raise ValueError("PM2.5 yok")
-    return {"pm": h["pm2_5"][i], "pm10": h["pm10"][i], "pmd": round(sum(vals) / len(vals), 1)}
+    return {"pm": pm[i], "pm10": h["pm10"][i], "aq0": h["time"][0], "pma": pma}
 
 
 def run_update(force: bool = False, scopes=("tr", "world")) -> bool:

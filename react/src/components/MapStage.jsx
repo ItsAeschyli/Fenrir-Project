@@ -92,7 +92,7 @@ const Arrow = ({ c, children = "➜" }) => <span className="leg-arrow" style={{ 
 function Legend() {
   const scale = SCALES[st.layer];
   const items = scale || [...E.RISK_CLASSES.map((c, i) => [c.c, c.n, `${c.t}${E.RISK_CLASSES[i + 1] ? `–${E.RISK_CLASSES[i + 1].t}` : "+"}`]), [E.MISSING_COLOR, L("Veri yok", "No data")]];
-  const wind = st.opts.wind && st.expert, flow = st.opts.flow && st.scope === "district";
+  const wind = st.opts.wind && (st.expert || st.layer === "wind"), flow = st.opts.flow && st.scope === "district";
   const front = st.opts.front && st.scope !== "world" && ["flood", "rain"].includes(st.layer);
   return (
     <div className="map-legend">
@@ -100,7 +100,7 @@ function Legend() {
       <div className="leg-items">{items.map(([c, n, rng]) => <span className="leg-it" key={n}><span className="sw" style={{ background: c }} />{n}{rng && <span className="leg-rng">&nbsp;{rng}</span>}</span>)}</div>
       {(wind || flow || front) && <div className="leg-sub">
         {wind && <div><Arrow c="#0284c7">➤</Arrow><strong>{L("Rüzgâr yön okları:", "Wind arrows:")}</strong> {L("Ok, en kuvvetli hamlenin estiği yönü gösterir", "arrows show where the strongest gust blows to")}
-          {[["#0284c7", "<39"], ["#d97706", "39–62"], ["#ea580c", "62–75"], ["#dc2626", L("75+ km/sa", "75+ km/h")]].map(([c, n]) => <span key={n}> · <span style={{ whiteSpace: "nowrap" }}><span style={{ color: c }}>●</span> {n}</span></span>)}</div>}
+          {[["#0284c7", "<50"], ["#d97706", "50–70"], ["#ea580c", "70–90"], ["#dc2626", L("90+ km/sa", "90+ km/h")]].map(([c, n]) => <span key={n}> · <span style={{ whiteSpace: "nowrap" }}><span style={{ color: c }}>●</span> {n}</span></span>)}</div>}
         {front && <div><Arrow c="#7c3aed" /><strong>{L("Yağış cephesi:", "Rain front:")}</strong> {L("Yağış kütlesinin tahmini ilerleme yönü", "forecast movement of the rain")}</div>}
         {flow && <div><Arrow c="#1d4ed8" /><strong>{L("D8 su akış yönü:", "D8 water flow:")}</strong> {L("Mahalleler arası yüzey akışı", "surface flow between neighbourhoods")}</div>}
       </div>}

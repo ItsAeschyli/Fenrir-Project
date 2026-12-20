@@ -9,7 +9,7 @@ import { evalOf, TR_DISTRICTS } from "./core/evaluate.js";
 import { validateEvents, validateYear } from "./core/validate.js";
 
 document.documentElement.lang = LANG;
-document.title = L("Aiolus: 48 saatlik yerel ve kişisel hava riski", "Aiolus: 48-hour local and personal weather risk");
+document.title = L("Aiolus: 24 saatlik yerel ve kişisel hava riski", "Aiolus: 24-hour local and personal weather risk");
 createRoot(document.getElementById("root")).render(<StrictMode><App /></StrictMode>);
 
 // Testler ve konsoldan inceleme için modelin işlevleri

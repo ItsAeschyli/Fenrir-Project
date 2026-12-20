@@ -1,5 +1,5 @@
 // Alt paneldeki küçük SVG grafikler.
-import { L, fmt1 } from "../core/i18n.js";
+import { L, fmt1, n1 } from "../core/i18n.js";
 import { ALARM } from "../core/evaluate.js";
 
 const W = 280, H = 72;
@@ -9,11 +9,11 @@ const Frame = ({ label, children }) => <svg className="spark-svg" viewBox={`0 0 
 
 // Yağış çubukları ve sel indeksi
 export function FloodChart({ flood }) {
-  if (!flood || !flood.ser.length) return <p className="hint">{L("48 saatlik yağış verisi yok.", "No 48-hour rain data.")}</p>;
+  if (!flood || !flood.ser.length) return <p className="hint">{L("Saatlik yağış verisi yok.", "No hourly rain data.")}</p>;
   const s = flood.ser, bw = W / s.length, mx = Math.max(10, ...s.map(x => x.p));
   const yP = v => H - 14 - (v / mx) * (H - 22), yF = v => H - 14 - (v / 100) * (H - 22);
   return (
-    <Frame label={L("48 saatlik yağış ve sel indeksi", "48-hour rain and flood index")}>
+    <Frame label={L("Saatlik yağış ve sel indeksi", "Hourly rain and flood index")}>
       {s.map((x, i) => <rect key={i} x={i * bw + 0.5} y={yP(x.p)} width={Math.max(1.2, bw - 1)} height={H - 14 - yP(x.p)} rx="1" fill={x.p >= 10 ? "#6d28d9" : x.p >= 2 ? "#2563eb" : "#93c5fd"} />)}
       <line x1="0" x2={W} y1={yF(ALARM)} y2={yF(ALARM)} stroke="var(--warn)" strokeDasharray="3 3" strokeWidth="1" />
       <path d={line(s.map((x, i) => [i * bw + bw / 2, yF(x.fi)]))} fill="none" stroke="var(--err)" strokeWidth="1.8" />
@@ -33,7 +33,7 @@ export function LineChart({ values, unit, label, pick, line: base }) {
       <line x1="0" x2={W} y1={y(base)} y2={y(base)} stroke="var(--muted)" strokeDasharray="3 3" />
       <path d={line(v.map((t, i) => [x(i), y(t)]))} fill="none" stroke="var(--accent)" strokeWidth="2" />
       <circle cx={x(v.indexOf(top))} cy={y(top)} r="3.2" fill="var(--err)" />
-      <Txt x={2} size={10}>{L("Şimdi", "Now")}</Txt><Txt x={W / 2} size={10} anchor="middle">{label}: {fmt1(top)}{unit}</Txt><Txt x={W - 2} size={10} anchor="end">+{v.length - 1} {L("sa", "h")}</Txt>
+      <Txt x={2} size={10}>{L("Şimdi", "Now")}</Txt><Txt x={W / 2} size={10} anchor="middle">{label}: {n1(top)}{unit}</Txt><Txt x={W - 2} size={10} anchor="end">+{v.length - 1} {L("sa", "h")}</Txt>
     </Frame>
   );
 }

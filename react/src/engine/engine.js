@@ -1,5 +1,9 @@
 // Risk motoru: yalnız hesap, ekranla bağı yok. Eşikler MGM, NOAA, EPA ve DSÖ sınıflarıdır.
-import { EN, L, low, n1, clock } from "../core/i18n.js";
+import { EN, L, low, n1, clockAt } from "../core/i18n.js";
+
+// Bakılan süre (saat). Olay tekrarında 48: kayıt olaydan bir gün önce öğlen başlar, olay gününün sonu 36 saat ileridedir
+export let HOURS = 24;
+export const setHours = n => { HOURS = n; };
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const r1 = v => Math.round(v * 10) / 10; // toFixed'ten çok daha hızlı
@@ -19,7 +23,7 @@ const SCALE = {
   rain12: [[0, 0], [6, 0.08], [21, 0.20], [51, 0.40], [76, 0.60], [101, 0.80], [150, 1]], // MGM 12 saatlik yağış sınıfları (mm)
   rainRec: [[0.25, 0], [0.5, 0.35], [0.75, 0.6], [1, 0.85], [1.4, 1]],                      // ilin günlük yağış rekoruna oran
   drain: [[0.25, 0], [0.5, 0.2], [1, 0.6], [1.5, 0.8], [2.2, 1]],                           // kısa süreli yağış / drenaj kapasitesi
-  gust: [[30, 0], [39, 0.2], [62, 0.4], [75, 0.6], [89, 0.8], [103, 1]],                    // MGM rüzgâr sınıfları (km/sa)
+  gust: [[35, 0], [50, 0.2], [70, 0.4], [90, 0.6], [130, 0.8], [160, 1]],                   // hamle uyarı eşikleri (km/sa): 50 DWD; 70 / 90 / 130 AEMET sarı, turuncu, kırmızı
   heat: [[26, 0], [27, 0.1], [32, 0.3], [41, 0.6], [54, 0.9], [60, 1]],                     // NOAA hissedilen sıcaklık (°C)
   heatAnom: [[0, 0], [3, 0.2], [5, 0.4], [10, 0.8], [13, 1]],                               // MGM sıcak dalgası: normalin üstü (°C)
   coldAnom: [[2, 0], [5, 0.2], [9, 0.45], [12, 0.65], [16, 0.9], [20, 1]],                  // tek gecelik normalden sapma (°C)
@@ -178,7 +182,7 @@ function floodTerrain(entity, topo) {
   return clamp(0.5 * nrm(basinSlope, 3, 25) + 0.3 * nrm(Math.log10(Math.max(10, area)), 1, 3.2) + 0.2 * (1 - nrm(entity.slope ?? own, 1, 12)));
 }
 
-// --- 4. SCS-CN Sel & Yüzey Akışı Modeli (48 saatlik saatlik seri) ---
+// --- 4. SCS-CN Sel & Yüzey Akışı Modeli (saatlik seri) ---
 function cnFor(imp, slopePct, amc) {
   const cnp = 68 + 0.35 * Math.min(30, Math.max(0, slopePct || 0));
   let cn = 98 * imp + cnp * (1 - imp);
@@ -223,7 +227,7 @@ function computeFloodSeries(entity, rainObj, cfg = DEFAULT_CFG) {
   const cP = cumOf(pArr), cU = uArr ? cumOf(uArr) : cP;
   const roll = (c, t, h) => c[t + 1] - c[Math.max(0, t + 1 - h)];
 
-  const end = Math.min(pArr.length - 1, ni + 47);
+  const end = Math.min(pArr.length - 1, ni + HOURS - 1);
   const ser = [];
   let mx = null, pk = { p: 0, t: ni, k: 0 };
   let lWarn = null, lPrep = null, lEmerg = null;
@@ -320,12 +324,12 @@ function computeHeat(entity, wx, cfg = DEFAULT_CFG) {
       const H_day = heatH(himax, tmin, anom, persist);
       daily.push({ himax: +himax.toFixed(1), tmin: +tmin.toFixed(1), hh, streak, persist, anom, h: H_day });
     }
-    // Saatlik tehlike; özet değer, geçmiş saatleri değil önümüzdeki 48 saati kapsar
+    // Saatlik tehlike; özet değer, geçmiş saatleri değil önümüzdeki süreyi (HOURS) kapsar
     const hourH = HI.map((v, h) => {
       const d = daily[Math.floor(h / 24)];
       return heatH(v, d.tmin, v >= 32 ? d.anom : 0, d.persist);
     });
-    const h0 = Math.min(wx.hNow || 0, n - 1), h1 = Math.min(n, h0 + 48);
+    const h0 = Math.min(wx.hNow || 0, n - 1), h1 = Math.min(n, h0 + HOURS);
     return { daily, HI, TT, hourH, h0, h: Math.max(...hourH.slice(h0, h1)), himax: Math.max(...HI.slice(h0, h1)), tmin: Math.min(...TT.slice(h0, h1)) };
   }
   const tmax = wx.atmax ?? wx.tmax ?? wx.t;
@@ -336,7 +340,7 @@ function computeHeat(entity, wx, cfg = DEFAULT_CFG) {
 }
 
 // --- 6. Tam Risk Değerlendirmesi (Aiolus v2.0) ---
-// base: aynı yerin 48 saatlik sonucu. Saat değişince yağış ve sıcaklık serileri yeniden hesaplanmaz.
+// base: aynı yerin bütün süreye ait sonucu. Saat değişince yağış ve sıcaklık serileri yeniden hesaplanmaz.
 function evaluateEntity(entity, wx, rainObj, cfg = DEFAULT_CFG, hourIdx = null, base = null) {
   const E = base ? base.E : exposureE(entity.pop, entity.area);
   const vFlood = base ? base.vFlood : vulnerabilityV(entity, "flood");
@@ -444,10 +448,10 @@ function personalRisk(baseRisk, profile, hazardKey = "flood") {
 // Sel/sıcak maddeleri özgün metindir. Rüzgâr: MGM ve AFAD'ın basında yer alan fırtına uyarıları;
 // don: İl Sağlık Müdürlüklerinin soba-baca uyarıları; hava kirliliği: göğüs hastalıkları hekimlerinin önerileri.
 const LOW_TXT = {
-  flood: L("Tahmin modeline göre önümüzdeki 48 saatte bu konum için belirgin sel riski görünmüyor.", "The forecast shows no significant flood risk here in the next 48 hours."),
-  heat: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin sıcak riski görünmüyor. Düzenli su tüketin.", "The forecast shows no significant heat risk in the next 48 hours. Drink water regularly."),
-  wind: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin fırtına riski görünmüyor.", "The forecast shows no significant storm risk in the next 48 hours."),
-  frost: L("Tahmin modeline göre önümüzdeki 48 saatte belirgin don riski görünmüyor.", "The forecast shows no significant frost risk in the next 48 hours."),
+  flood: L("Tahmin modeline göre önümüzdeki 24 saatte bu konum için belirgin sel riski görünmüyor.", "The forecast shows no significant flood risk here in the next 24 hours."),
+  heat: L("Tahmin modeline göre önümüzdeki 24 saatte belirgin sıcak riski görünmüyor. Düzenli su tüketin.", "The forecast shows no significant heat risk in the next 24 hours. Drink water regularly."),
+  wind: L("Tahmin modeline göre önümüzdeki 24 saatte belirgin fırtına riski görünmüyor.", "The forecast shows no significant storm risk in the next 24 hours."),
+  frost: L("Tahmin modeline göre önümüzdeki 24 saatte belirgin don riski görünmüyor.", "The forecast shows no significant frost risk in the next 24 hours."),
   aq: L("Hava kirliliği tahmini belirgin bir risk göstermiyor.", "The air quality forecast shows no significant risk."),
   hail: L("Tahmin modelinde belirgin gök gürültülü fırtına veya dolu riski görünmüyor.", "The forecast shows no significant thunderstorm or hail risk.")
 };
@@ -456,9 +460,10 @@ const OFFICIAL_TXT = L("Bu bir tahmindir; yer, saat ve şiddet değişebilir. Re
 // Türkiye dışında MGM/AFAD ve 112 yerine yerel kurum ve numara
 function buildActions(hazardKey, lv, profile, inTR = true, oneHour = false) {
   let acts = actionsFor(hazardKey, lv, profile);
-  if (oneHour) acts = acts.map(a => a.replace(L("önümüzdeki 48 saatte", "in the next 48 hours"), L("seçilen saatte", "at the selected hour")));
-  return inTR ? acts : acts.map(a => EN ? a.replace("MGM and AFAD announcements", "your local authorities").replace("call 112", "call your local emergency number")
-    : a.replace("MGM ve AFAD duyurularını", "yerel kurumların duyurularını").replace("112'yi arayın", "yerel acil numarayı arayın"));
+  const span = L("önümüzdeki 24 saatte", "in the next 24 hours");
+  if (oneHour || HOURS !== 24) acts = acts.map(a => a.replace(span, oneHour ? L("seçilen saatte", "at the selected hour") : span.replace("24", HOURS)));
+  return inTR ? acts : acts.map(a => EN ? a.replace("MGM and AFAD announcements", "your local authorities").replace("call 112", "call your local emergency number").replace("strong southerly wind", "strong wind")
+    : a.replace("MGM ve AFAD duyurularını", "yerel kurumların duyurularını").replace("112'yi arayın", "yerel acil numarayı arayın").replace("özellikle lodosta", "kuvvetli rüzgârda"));
 }
 
 function actionsFor(hazardKey, lv, profile) {
@@ -507,13 +512,14 @@ function actionsFor(hazardKey, lv, profile) {
 
 // MGM sınıf adları
 const rainClass = mm => mm > 100 ? L("Aşırı yağış", "Extreme rain") : mm > 75 ? L("Şiddetli yağış", "Violent rain") : mm > 50 ? L("Çok kuvvetli yağış", "Very heavy rain") : mm > 20 ? L("Kuvvetli yağış", "Heavy rain") : mm > 5 ? L("Orta kuvvette yağış", "Moderate rain") : L("Hafif yağış", "Light rain");
-const gustClass = g => g >= 89 ? L("Tam fırtına", "Full storm") : g >= 75 ? L("Kuvvetli fırtına", "Severe gale") : g >= 62 ? L("Fırtına", "Gale") : g >= 39 ? L("Kuvvetli rüzgâr", "Strong wind") : L("Rüzgâr", "Wind");
+// Hamle birkaç saniyelik esintidir; "fırtına" sınıfının kendisi ortalama rüzgâra göre tanımlıdır, bu yüzden "gücünde esinti" denir
+const gustName = g => g >= 70 ? L("Fırtına gücünde esinti", "Gale-force gusts") : g >= 50 ? L("Kuvvetli esinti", "Strong gusts") : L("Rüzgâr", "Wind");
 
 const stormName = wc => wc >= 96 && wc < 100 ? L("Dolu yağabilecek gök gürültülü fırtına", "Thunderstorm with possible hail") : L("Gök gürültülü fırtına", "Thunderstorm");
 
 // Puanın gerekçesi: kullanıcıya gösterilen kısa maddeler
 function whyHazard(ev, hz) {
-  const wx = ev.wx || {}, out = [], win = ev.hour == null;
+  const wx = ev.wx || {}, out = [], win = ev.hour == null, clock = sec => clockAt(sec, wx.off);
   if (hz === "flood" && ev.flood) {
     const m = ev.flood.now || ev.flood.mx;
     out.push(L(`12 saatte ${n1(m.r12)} mm yağış: `, `${n1(m.r12)} mm of rain in 12 hours: `) + (m.r12 < 1 ? L("MGM'nin en düşük sınıfının altında", "below MGM's lowest class") : `${L("MGM sınıfı", "MGM class")} “${low(rainClass(m.r12))}”`));
@@ -529,11 +535,14 @@ function whyHazard(ev, hz) {
   } else if (hz === "heat" && ev.heat) {
     out.push(ev.heat.hiNow != null ? L(`Bu saatte hissedilen ${n1(ev.heat.hiNow)}°C`, `Feels like ${n1(ev.heat.hiNow)}°C at this hour`) : L(`Hissedilen en yüksek ${n1(ev.heat.himax)}°C, gece en düşük ${n1(ev.heat.tmin)}°C`, `Feels like up to ${n1(ev.heat.himax)}°C, night low ${n1(ev.heat.tmin)}°C`));
   } else if (hz === "wind" && wx.gust != null) {
-    out.push(L(`Hamle ${n1(wx.gust)} km/sa: MGM sınıfı “${low(gustClass(wx.gust))}”`, `Gusts of ${n1(wx.gust)} km/h: MGM class “${low(gustClass(wx.gust))}”`));
-    if (win && wx.gustT && wx.gust >= 39) out.push(L(`En kuvvetli an: ${clock(wx.gustT)}`, `Strongest at: ${clock(wx.gustT)}`));
-    if (win && wx.gustModels) { const [lo, hi, n] = wx.gustModels; out.push(L(`${n} hava modelinin en yüksek hamlesi ${lo}–${hi} km/sa; puan ortancaya göre`, `Peak gusts in ${n} weather models: ${lo}–${hi} km/h; the score follows the median`)); }
+    out.push(win && wx.gustT && wx.gust >= 39
+      ? L(`En kuvvetli esinti (hamle) ${n1(wx.gust)} km/sa, ${clock(wx.gustT)}; birkaç saniye sürer`, `Strongest gust ${n1(wx.gust)} km/h, ${clock(wx.gustT)}; lasts a few seconds`)
+      : L(`Birkaç saniyelik en kuvvetli esinti (hamle) ${n1(wx.gust)} km/sa`, `Strongest gust, lasting a few seconds: ${n1(wx.gust)} km/h`));
+    if (wx.gustW != null) out.push(L(`O saatlerde ortalama rüzgâr yaklaşık ${Math.round(wx.gustW)} km/sa`, `Average wind around that time: about ${Math.round(wx.gustW)} km/h`));
+    if (win && wx.gustModels) { const [lo, hi, n] = wx.gustModels; out.push(L(`${n} hava modelinin en yüksek hamlesi ${lo}–${hi} km/sa; ortadaki değerin üstünü kullanmıyoruz`, `Peak gusts in ${n} weather models: ${lo}–${hi} km/h; we never go above the middle value`)); }
+    if (ev.entity && !ev.entity.isTurkey && ev.entity.level === "province") out.push(L("Değer, bölgenin tek bir noktası içindir; başka yerleri daha sakin olabilir", "The value is for one point in the region; other parts may be calmer"));
   } else if (hz === "aq" && wx.pm25 != null) {
-    out.push(L(`Günlük ortalama PM2.5 ${n1(wx.pm25)} µg/m³; Dünya Sağlık Örgütü'nün günlük sınırı 15`, `Daily average PM2.5 ${n1(wx.pm25)} µg/m³; the World Health Organization's daily limit is 15`));
+    out.push(L(`24 saatlik ortalama PM2.5 ${wx.pmT ? "en yüksek " : ""}${n1(wx.pm25)} µg/m³${wx.pmT ? ` (${clock(wx.pmT)} dolayları)` : ""}; Dünya Sağlık Örgütü'nün sınırı 15`, `24-hour average PM2.5 ${wx.pmT ? "peaks at " : ""}${n1(wx.pm25)} µg/m³${wx.pmT ? ` (around ${clock(wx.pmT)})` : ""}; the World Health Organization's limit is 15`));
   } else if (hz === "hail") {
     out.push(wx.wc >= 95 ? L(`Tahminde ${low(stormName(wx.wc))} var`, `${stormName(wx.wc)} in the forecast`) : L("Tahminde gök gürültülü fırtına yok", "No thunderstorm in the forecast"));
   }
@@ -549,9 +558,10 @@ function describeHazard(ev, hz) {
     return m.urban && m.r12 < 51 ? `${L("Kısa süreli yoğun yağış", "Short, intense rain")} (${ev.flood.now ? n1(m.p) : `${L("en yüksek", "up to")} ${n1(ev.flood.pk.p)}`} ${L("mm/sa", "mm/h")})` : m.r24 > 2 * m.r12 && m.r24 >= 10 ? L(`Biriken yağış (24 saatte ${n1(m.r24)} mm)`, `Accumulated rain (${n1(m.r24)} mm in 24 hours)`) : `${m.r12 >= 1 ? rainClass(m.r12) : L("Yağış", "Rain")} (${L(`12 saatte ${n1(m.r12)} mm`, `${n1(m.r12)} mm in 12 hours`)})`;
   }
   if (hz === "heat") return ev.heat ? `${L("Sıcak (hissedilen", "Heat (feels like")} ${ev.heat.hiNow != null ? n1(ev.heat.hiNow) : `${L("en yüksek", "up to")} ${n1(ev.heat.himax)}`}°C)` : L("Sıcak", "Heat");
-  if (hz === "wind") return L(`${gustClass(wx.gust)} (hamle ${n1(wx.gust)} km/sa)`, `${gustClass(wx.gust)} (gusts ${n1(wx.gust)} km/h)`);
+  if (hz === "wind") return wx.gustW != null ? L(`${gustName(wx.gust)} (hamle ${n1(wx.gust)}, ortalama ${Math.round(wx.gustW)} km/sa)`, `${gustName(wx.gust)} (gusts ${n1(wx.gust)}, average ${Math.round(wx.gustW)} km/h)`)
+    : L(`${gustName(wx.gust)} (hamle ${n1(wx.gust)} km/sa)`, `${gustName(wx.gust)} (gusts ${n1(wx.gust)} km/h)`);
   if (hz === "frost") return `${L("Don", "Frost")} (${ev.hour == null ? L("en düşük ", "low of ") : ""}${n1(wx.tmin)}°C${wx.nMin != null ? `, ${L("bu ayın normali", "normal for this month")} ${n1(wx.nMin)}°C` : ""})`;
-  if (hz === "aq") return L(`Hava kirliliği (günlük ort. PM2.5 ${n1(wx.pm25)} µg/m³)`, `Air pollution (daily avg. PM2.5 ${n1(wx.pm25)} µg/m³)`);
+  if (hz === "aq") return L(`Hava kirliliği (24 saatlik ort. PM2.5 ${n1(wx.pm25)} µg/m³)`, `Air pollution (24-hour avg. PM2.5 ${n1(wx.pm25)} µg/m³)`);
   return stormName(wx.wc);
 }
 
@@ -581,7 +591,7 @@ function frontMotion(points) {
     if (!pt.rain || !Array.isArray(pt.rain.p)) continue;
     const ni = pt.rain.ni || 0;
     let k = null;
-    for (let t = ni; t < Math.min(pt.rain.p.length, ni + 48); t++) {
+    for (let t = ni; t < Math.min(pt.rain.p.length, ni + HOURS); t++) {
       if ((pt.rain.p[t] || 0) >= 2.0) { k = t - ni; break; }
     }
     if (k != null) pts.push({ id: pt.id, k, x: pt.lon * 88, y: pt.lat * 111.3 });
@@ -617,5 +627,5 @@ export {
   exposureE, imperviousness, vulnerabilityV, computeTWI,
   cnFor, scsQ, detectAMC, computeFloodSeries, heatIndexC, computeHeat,
   evaluateEntity, combine, interp, SCALE, personalMultiplier, personalRisk, buildActions, describeHazard,
-  buildD8Flow, frontMotion, whyHazard, rainClass, gustClass
+  buildD8Flow, frontMotion, whyHazard, rainClass, gustName
 };

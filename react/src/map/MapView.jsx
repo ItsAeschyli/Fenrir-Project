@@ -96,18 +96,19 @@ function drawExtras(group, setTip, map) {
     }
   }
 
-  if (st.opts.wind && (st.layer === "wind" || st.expert) && list.length <= 90) {
-    // Dar ekranda oklar üst üste binip ilçeleri örtmesin: kuvvetli rüzgâr öncelikli, aralarında en az 34 piksel
-    const winds = list.map(ent => ({ ent, wx: srcOf(evalOf(ent), "wind").wx })).filter(({ wx }) => wx && wx.gustWd != null && wx.w != null)
+  if (st.opts.wind && (st.layer === "wind" || st.expert)) {
+    // Oklar üst üste binip bölgeleri örtmesin: kuvvetli rüzgâr öncelikli, aralarında en az 34 piksel; yalnız görünen alan
+    const thin = isPhone() || list.length > 90, view = map.getBounds().pad(0.15);
+    const winds = (thin ? list.filter(e => view.contains([e.lat, e.lon])) : list).map(ent => ({ ent, wx: srcOf(evalOf(ent), "wind").wx })).filter(({ wx }) => wx && wx.gustWd != null && wx.w != null)
       .map(x => ({ ...x, g: x.wx.gust ?? x.wx.w })), taken = [];
-    if (isPhone()) winds.sort((a, b) => b.g - a.g);
+    if (thin) winds.sort((a, b) => b.g - a.g);
     for (const { ent, wx, g } of winds) {
-      if (isPhone()) {
+      if (thin) {
         const p = map.project([ent.lat, ent.lon]);
         if (taken.some(q => q.distanceTo(p) < 34)) continue;
         taken.push(p);
       }
-      const color = g >= 75 ? "#dc2626" : g >= 62 ? "#ea580c" : g >= 39 ? "#d97706" : "#0284c7";
+      const color = g >= 90 ? "#dc2626" : g >= 70 ? "#ea580c" : g >= 50 ? "#d97706" : "#0284c7";
       L.marker([ent.lat, ent.lon], { icon: arrowIcon((wx.gustWd + 180) % 360, Math.round(Math.min(26, 13 + g * 0.13)), color), keyboard: false })
         .on("mousemove", e => { setTip({ kind: "wind", ent, wx, gust: g, x: e.originalEvent.clientX, y: e.originalEvent.clientY }); L.DomEvent.stopPropagation(e); })
         .on("mouseout", () => setTip(null))
@@ -156,6 +157,7 @@ function Tip({ tip }) {
     return <div className="map-tip" ref={ref} style={pos}>
       <b>{T("Rüzgâr", "Wind")}: {ent.name}</b><br /><span>{windDirName(tip.wx.gustWd)}</span><br />
       <span>{st.hourIdx < 0 ? T("En yüksek hamle", "Strongest gust") : T("Hamle", "Gust")}: <b>{Math.round(tip.gust)} {T("km/sa", "km/h")}</b>{st.hourIdx < 0 && `, ${hm(tip.wx.gustT)}`}</span>
+      {tip.wx.gustW != null && <><br /><span>{T("Ortalama rüzgâr", "Average wind")}: {Math.round(tip.wx.gustW)} {T("km/sa", "km/h")}</span></>}
     </div>;
   }
   const place = ent.provName || ent.countryName, ev = evalOf(ent), k = st.layer === "composite" ? ev.dominant : st.layer;
@@ -215,7 +217,7 @@ export default function MapView() {
     map.on("movestart zoomstart", () => { moving = true; last = null; setTip(null); });
     map.on("moveend zoomend", () => { moving = false; });
     map.on("click", e => { const [ll, ent] = at(e); if (ent) selectEntity(ent); else tapPoint(ll.lat, ll.lng); });
-    map.on("zoomend", () => { if (isPhone()) refs.current.extraDraw?.(); });
+    map.on("moveend", () => { if (isPhone() || activeEntities().length > 90) refs.current.extraDraw?.(); });
     map.on("dblclick", e => { const ent = at(e)[1]; if (ent?.level === "province") openProvince(ent); else if (ent?.level === "district") openDistrict(ent); });
 
     const ro = new ResizeObserver(mapResized);

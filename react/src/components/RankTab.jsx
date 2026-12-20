@@ -8,7 +8,13 @@ import { layerMetric } from "../core/layers.js";
 import { shortPop } from "../core/format.js";
 import { bulkMessage } from "../core/messages.js";
 import { selectEntity } from "../core/actions.js";
-import { Btn, Card, Pill, Seg, download } from "./ui.jsx";
+import { showToast } from "../state/store.js";
+import { Btn, Card, Hint, Pill, Seg, download } from "./ui.jsx";
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); showToast(L("Panoya kopyalandı.", "Copied to clipboard."), 2500); }
+  catch { showToast(L("Kopyalanamadı; metni seçip Ctrl+C ile kopyalayın.", "Could not copy; select the text and press Ctrl+C."), 4000); }
+}
 
 function compare(a, b) {
   if (st.rankSort === "pop") { const d = popAbove(b.ev, ALARM) - popAbove(a.ev, ALARM); if (d) return d; }
@@ -59,8 +65,10 @@ export default function RankTab() {
       </table>
       {found.length > max && <Btn className="more" onClick={() => setMax(max + 200)}>{L("Daha fazla göster", "Show more")} ({found.length - max})</Btn>}
     </div>
-    <Card title={L("Kurum için toplu uyarı metni", "Bulk warning text for agencies")} side={<Btn onClick={() => setBulk(bulkMessage())}>{L("Üret", "Generate")}</Btn>}>
-      <textarea readOnly value={bulk} aria-label={L("Toplu uyarı metni", "Bulk warning text")} placeholder={L("Yüksek riskli bölgeler için SMS / AFAD duyuru taslağı burada üretilir.", "A draft SMS / announcement for high-risk places is generated here.")} />
+    <Card title={L("Kurum için toplu uyarı metni", "Bulk warning text for agencies")} side={<span className="row" style={{ gap: 6 }}>
+      {bulk && <Btn onClick={() => copy(bulk)}>{L("Kopyala", "Copy")}</Btn>}<Btn onClick={() => setBulk(bulkMessage())}>{L("Üret", "Generate")}</Btn></span>}>
+      <Hint>{L("Belediye veya valilik gibi kurumlar için: listede puanı 40 ve üzeri olan yerleri tek metinde toplar. Hiçbir yere gönderilmez; kopyalayıp kendiniz paylaşırsınız.", "For agencies such as municipalities: gathers the listed places that score 40 or above into one text. Nothing is sent; you copy and share it yourself.")}</Hint>
+      <textarea readOnly value={bulk} aria-label={L("Toplu uyarı metni", "Bulk warning text")} placeholder={L("“Üret”e basınca duyuru taslağı burada çıkar.", "Press “Generate” to get a draft announcement here.")} />
     </Card>
   </>;
 }

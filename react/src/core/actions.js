@@ -143,6 +143,11 @@ const distWord = c => low(kind(c.distLabel));
 
 const topOf = list => list.map(p => ({ p, ev: evalOf(p) })).filter(x => !x.ev.missing).sort((a, b) => b.ev.composite - a.ev.composite)[0]?.p;
 // Açılışta en riskli il seçilir
+// Ülke açılınca haritada görünen kısımdan seçilir: Fransa'da kart Güney Amerika'daki Fransız Guyanası'nı açmasın
+function topInView(c, regs) {
+  const b = c.bbox, seen = b ? regs.filter(r => r.lon >= b[0] && r.lon <= b[2] && r.lat >= b[1] && r.lat <= b[3]) : regs;
+  return topOf(seen) || topOf(regs) || regs[0] || null;
+}
 function pickTop() {
   const best = topOf(PROVINCES);
   if (best) { st.selected = best; fetchDetail(best); }
@@ -160,7 +165,7 @@ export async function selectCountry(iso2) {
   if (!country) return;
   setScope("country", country);
   const regs = REGIONS_BY_COUNTRY.get(country.iso2) || [];
-  if (country.iso2 === "TR") pickTop(); else if (regs.length) st.selected = topOf(regs) || regs[0];
+  if (country.iso2 === "TR") pickTop(); else if (regs.length) st.selected = topInView(country, regs);
   fitCountry(country);
   if (st.selected) fetchDetail(st.selected);
   changed();
@@ -548,7 +553,7 @@ export async function boot() {
       st.selected = (DISTRICTS_BY_REGION.get(`${c.iso2}|${reg.key}`) || []).find(d => d.key === init.district) || reg;
       if (!DISTRICTS_BY_REGION.has(`${c.iso2}|${reg.key}`)) drill = reg;
     } else if (c.iso2 === "TR") autoPick = true;
-    else st.selected = topOf(regs) || regs[0] || null;
+    else st.selected = topInView(c, regs);
   } else {
     if (!init.world) setScope("country", trCountry());
     autoPick = true;

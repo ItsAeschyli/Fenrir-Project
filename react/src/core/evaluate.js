@@ -152,25 +152,34 @@ export function nearbyRain(f, key, c) {
   return out;
 }
 
-// İki günden eski hava kirliliği değeri kullanılmaz. Veri tek günlüktür: 24 saatten ilerisi için de kullanılmaz
+// İki günden eski hava kirliliği değeri kullanılmaz
 const aqFresh = c => !c.aqTs || nowSec() - c.aqTs < 48 * 3600;
 
-// hr = null: önümüzdeki 48 saatin en olumsuz değerleri; hr = k: yalnızca k. saat
+// Verilen anın 24 saatlik PM2.5 ortalaması: 6 saatlik noktaların arası düz çizgiyle doldurulur
+export function pmAt(c, sec) {
+  if (!c.pma || !aqFresh(c)) return null;
+  const x = (sec - c.aq0) / 21600, i = Math.floor(x), a = c.pma[i], b = c.pma[i + 1];
+  return a == null ? null : b == null ? (x === i ? a : null) : a + (b - a) * (x - i);
+}
+
+// hr = null: önümüzdeki sürenin (E.HOURS) en olumsuz değerleri; hr = k: yalnızca k. saat
 export function windowWx(inp, hr) {
   const { c, ni, at } = inp;
   const a = ni + (hr == null ? 0 : Math.min(hr, c.n - ni - 1));
-  const b = hr == null ? Math.min(c.n, ni + 48) : a + 1;
-  let gust = null, tmin = null, wc = 0, gi = a, ti = a;
+  const b = hr == null ? Math.min(c.n, ni + E.HOURS) : a + 1;
+  let gust = null, tmin = null, pm25 = null, wc = 0, gi = a, ti = a, pi = a;
   for (let i = a; i < b; i++) {
     const g = at("g", i), t = at("T", i), w = at("wc", i);
     if (g != null && (gust == null || g > gust)) { gust = g; gi = i; }
     if (t != null && (tmin == null || t < tmin)) { tmin = t; ti = i; }
     if (w >= 95 && w > wc) wc = w;
+    const pm = pmAt(c, c.t0 + i * 3600);
+    if (pm != null && (pm25 == null || pm > pm25)) { pm25 = pm; pi = i; }
   }
   return {
     t: at("T", a), rh: at("RH", a), w: at("w", a), wd: at("wd", a), gust, tmin, wc, pr: inp.p[a],
-    gustT: c.t0 + gi * 3600, gustWd: at("wd", gi), gustModels: hr == null ? c.gr || null : null, tminT: c.t0 + ti * 3600,
-    pm25: aqFresh(c) && (hr == null || hr < 24) ? c.pmd ?? null : null, pmNow: aqFresh(c) ? c.pm ?? null : null, hT: inp.hT, hRH: inp.hRH, hNow: ni - inp.mi
+    gustT: c.t0 + gi * 3600, gustWd: at("wd", gi), gustW: at("w", gi), off: c.off, gustModels: hr == null ? c.gr || null : null, tminT: c.t0 + ti * 3600,
+    pm25: pm25 == null ? null : Math.round(pm25 * 10) / 10, pmT: hr == null && pm25 != null ? c.t0 + pi * 3600 : null, pmNow: aqFresh(c) ? c.pm ?? null : null, hT: inp.hT, hRH: inp.hRH, hNow: ni - inp.mi
   };
 }
 
@@ -197,9 +206,11 @@ export function layerRisk(ev) {
   return v == null ? null : v;
 }
 
-// Seçili saatin değerlendirmesi: 48 saatlik sonuçtan türetilir, baştan hesaplanmaz
+// Seçili saatin değerlendirmesi: bütün sürenin sonucundan türetilir, baştan hesaplanmaz
 function evalHour(b, hr) {
   if (b.missing) return b;
+  // Eskimiş kayıt bu saate yetmiyorsa son saat tekrar gösterilmez, "veri yok" yazılır
+  if (hr >= b.inp.c.n - b.inp.ni) return Object.assign({}, b, { missing: true, composite: null, R: {}, reason: L("Eldeki tahmin bu saate yetmiyor", "The stored forecast does not reach this hour") });
   const wx = Object.assign(windowWx(b.inp, hr), { nMin: b.wx.nMin, nMax: b.wx.nMax });
   const res = Object.assign({}, b, E.evaluateEntity(b.entity, wx, b.rain, st.cfg, hr, b), { wx });
   if (wx.pm25 == null) dropAq(res);
@@ -210,7 +221,7 @@ const CALM = L("Öne çıkan tehlike yok", "No notable hazard");
 // Hava kirliliği verisi yoksa puanı 0 değil "yok"tur ve sıralamaya girmez
 function dropAq(res) { res.R.aq = null; Object.assign(res, E.combine(res.R)); }
 
-// Tek bir konumun kendi değerlendirmesi (48 saat)
+// Tek bir konumun kendi değerlendirmesi (bütün süre)
 export function evalOwn(ent) {
   let enriched = applyCsvOverride(ent);
   const src = forecastOf(ent);
@@ -265,7 +276,7 @@ function hourCache(h) {
   }
   return m;
 }
-// İlde 48 saatlik sonuç ilçelerden gelir; saatlik türetme için il merkezinin kendi sonucu gerekir
+// İlde bütün sürenin sonucu ilçelerden gelir; saatlik türetme için il merkezinin kendi sonucu gerekir
 function ownBase(ent) {
   if (!(ent.isTurkey && ent.level === "province")) return evalOf(ent, -1);
   if (!OWN_BASE.has(ent.id)) OWN_BASE.set(ent.id, evalOwn(ent));

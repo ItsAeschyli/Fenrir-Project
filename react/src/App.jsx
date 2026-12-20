@@ -71,7 +71,7 @@ function Sidebar() {
       <header className="brand-bar">
         <div className="brand-left">
           <div className="brand-logo"><Icon.logo /></div>
-          <div style={{ minWidth: 0 }}><h1 className="brand-title">Aiolus</h1><div className="brand-sub">{L("48 saatlik yerel ve kişisel hava riski", "48-hour local and personal weather risk")}</div></div>
+          <div style={{ minWidth: 0 }}><h1 className="brand-title">Aiolus</h1><div className="brand-sub">{L("24 saatlik yerel ve kişisel hava riski", "24-hour local and personal weather risk")}</div></div>
         </div>
         <div className="brand-actions">
           <ThemeMenu />

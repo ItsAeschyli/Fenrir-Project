@@ -10,7 +10,7 @@ const FORMULA = L(`R = 100 · H · (1 + a·(2·Y − 1))        a = yer etkisi
 Y = (wE·E + wV·V + wT·T) / Σw
 H: 0,2 / 0,4 / 0,6 / 0,8 = resmî sınıf sınırları
    yağış  21 / 51 / 76 / 101 mm (MGM, 12 saat)
-   hamle  39 / 62 / 75 / 89 km/sa (MGM)
+   hamle  50 / 70 / 90 / 130 km/sa (DWD, AEMET)
    PM2.5  15 / 35 / 55 / 125 µg/m³ (DSÖ, EPA)
    sıcak  32°C → 0,3 · 41°C → 0,6 (NOAA)
    don    ayın normalinden sapma (MGM normalleri)
@@ -19,7 +19,7 @@ T = havza eğimi ve büyüklüğü (selde)`, `R = 100 · H · (1 + a·(2·Y − 
 Y = (wE·E + wV·V + wT·T) / Σw
 H: 0.2 / 0.4 / 0.6 / 0.8 = official class limits
    rain   21 / 51 / 76 / 101 mm (MGM, 12 hours)
-   gust   39 / 62 / 75 / 89 km/h (MGM)
+   gust   50 / 70 / 90 / 130 km/h (DWD, AEMET)
    PM2.5  15 / 35 / 55 / 125 µg/m³ (WHO, EPA)
    heat   32°C → 0.3 · 41°C → 0.6 (NOAA)
    frost  departure from the monthly normal (MGM normals)
